@@ -830,7 +830,8 @@ async def add_hinge_mate(comp_a: str, axis_face_a: str, stop_face_a: str, comp_b
                          angle_deg: float | None = None, min_deg: float | None = None,
                          max_deg: float | None = None) -> dict:
     """Hinge in one mate: axis faces (cylinders) concentric, stop faces (flats) touching, one turn left.
-    angle_face_a/b with angle_deg and min_deg/max_deg limit the turn (control surfaces, doors)."""
+    angle_face_a/b (flats) with min_deg/max_deg add stops, as a limit angle mate beside the hinge (control
+    surfaces, doors); angle_deg is where it starts, set_dimension on the returned `dimension` turns it."""
     return await _call("add_hinge_mate", comp_a, axis_face_a, stop_face_a, comp_b, axis_face_b, stop_face_b,
                        angle_face_a, angle_face_b, angle_deg, min_deg, max_deg)
 
@@ -871,7 +872,8 @@ async def fix_component(component: str, fixed: bool = True) -> dict:
 
 @mcp.tool()
 async def component_freedom() -> dict:
-    """Which components are fixed, fully defined or still free to move, and any mate in error."""
+    """Which components are fixed, fully defined or still free to move, which move between a limit mate's
+    stops, and any mate in error."""
     return await _call("component_freedom")
 
 

@@ -96,6 +96,9 @@ knit_surfaces()                                           # a solid wing
 - Weldments: there is no trim/extend and no weld bead. Start T-joint members at the other member's face.
 - A thicken that goes inward fails where the wall is thicker than the airfoil's trailing edge. Use
   `side="outside"` or a thinner wall.
+- `trim_surface` picks its pieces on screen, so the view turns for a moment and is then put back.
+- SolidWorks calls a part held by a limit mate "fully defined"; `component_freedom` lists it under
+  `moves_within_limits` instead.
 - FEA is not included. `simulation_status` only reports whether the SOLIDWORKS Simulation add-in is available.
 - `solidworks-mcp` is pinned to 0.22.0, because this server uses its internals.
 
@@ -112,6 +115,8 @@ uv run python -m pytest
 These need no SolidWorks. The scripts in `tests/live` run against a running SolidWorks, one at a time
 (`uv run python tests/live/t1_wing.py`); they open new documents and save to `%TEMP%\sw_aero_test`. The weldment
 scripts also need `square_tube_20x2` and `round_tube_16x1.5`, made once with `make_weldment_profile`.
+`t21` to `t24` cover the mates, surfaces, materials and merged server; the older ones are a mix of tests and
+experiments, and some stop at tools that have changed since.
 
 ## Credits and license
 

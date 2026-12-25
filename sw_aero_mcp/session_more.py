@@ -2,7 +2,7 @@
 
 A mixin for AeroSession (session.py): same conventions, mm and degrees, works
 on the active part. Faces and edges are picked by the index list_faces /
-list_edges (main server) give, as '#5' or 5.
+list_edges give, as '#5' or 5.
 """
 
 import math

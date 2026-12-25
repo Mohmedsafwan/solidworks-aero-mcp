@@ -490,21 +490,32 @@ class MateTools:
         limits = (angle_face_a, angle_face_b, min_deg, max_deg)
         if any(v is not None for v in limits) and any(v is None for v in limits):
             raise SolidWorksError("Angle limits need angle_face_a, angle_face_b, min_deg and max_deg together.")
-        turn = self._pair(comp_a, angle_face_a, comp_b, angle_face_b) if angle_face_a is not None else None
-        if turn and not 0 <= min_deg < max_deg <= 360:
+        if angle_deg is not None and angle_face_a is None:
+            raise SolidWorksError("angle_deg needs the angle faces and limits; or turn the hinge with an angle mate.")
+        if angle_face_a is not None and not 0 <= min_deg < max_deg <= 360:
             raise SolidWorksError("The hinge limits must satisfy 0 <= min_deg < max_deg <= 360.")
 
         def fill(d):
             d.SetEntitiesToMate(0, _dispatches([s["object"] for s in axis]))
             d.SetEntitiesToMate(1, _dispatches([s["object"] for s in stop]))
             d.MateAlignment = ALIGNMENTS["closest"]
-            d.AngleSelection = turn is not None
-            if turn:
-                d.SetEntitiesToMate(2, _dispatches([s["object"] for s in turn]))
-                d.Angle = math.radians(min_deg if angle_deg is None else angle_deg)
-                d.MaxVal, d.MinVal = math.radians(max_deg), math.radians(min_deg)
+            d.AngleSelection = False
 
-        return self._build_mate("hinge", axis, fill)
+        asm = self._require_assembly()
+        placements = [(c, self._transform_data(c)) for c in self._components(asm)]
+        before = {m.Name for m in self._mates()}
+        hinge = self._build_mate("hinge", axis, fill)
+        if angle_face_a is None:
+            return hinge
+        # The hinge's own limits come out wrong through the API: it reads back other numbers and
+        # does not turn at all (verified). A limit angle mate beside it does what they should.
+        try:
+            stop = self.add_limit_mate("angle", comp_a, angle_face_a, comp_b, angle_face_b, min_deg, max_deg, angle_deg)
+        except SolidWorksError:
+            self._undo_mate(asm, before, placements)
+            raise
+        return {**hinge, "limit_mate": stop["mate"], "dimension": stop.get("dimension"), "minimum": min_deg,
+                "maximum": max_deg, "value": stop["value"], "placements": stop["placements"], "status": stop["status"]}
 
     def add_universal_joint_mate(self, comp_a: str, shaft_face_a: str, comp_b: str, shaft_face_b: str) -> dict:
         sides = self._pair(comp_a, shaft_face_a, comp_b, shaft_face_b)
@@ -560,6 +571,7 @@ class MateTools:
                     si = dim.SystemValue
                     entry["dimension"] = dim.GetNameForSelection()
                     entry["value"] = round(math.degrees(si) if entry["type"] in ("angle", "hinge") else m_to_mm(si), 6)
+                    entry.update(self._limits(mate, si))
             code, warning = feat.GetErrorCode2()
             if code:
                 entry["error" if not warning else "warning"] = int(code)
@@ -567,6 +579,16 @@ class MateTools:
                 out.append(entry)
         return {"ok": True, "count": len(out), "mates": out,
                 "in_error": [m["name"] for m in out if "error" in m]}
+
+    @staticmethod
+    def _limits(mate, value: float) -> dict:
+        """minimum and maximum of a limit mate in mm or degrees, {} for any other mate. SolidWorks keeps
+        them as distances from the value the mate stands at."""
+        kind = MATE_NAMES.get(int(mate.Type))
+        if kind not in ("distance", "angle") or mate.MaximumVariation - mate.MinimumVariation < 1e-9:
+            return {}
+        out = math.degrees if kind == "angle" else m_to_mm
+        return {"minimum": round(out(value + mate.MinimumVariation), 6), "maximum": round(out(value + mate.MaximumVariation), 6)}
 
     def edit_mate(self, name: str, distance_mm: float | None = None, angle_deg: float | None = None,
                   minimum: float | None = None, maximum: float | None = None, alignment: str | None = None,
@@ -607,10 +629,22 @@ class MateTools:
         noun = "Distance" if key == "distance" else "Angle"
         if (minimum is not None or maximum is not None) and not data.IsAdvancedMate:
             raise SolidWorksError(f"'{name}' has no limits; add_limit_mate makes a mate that does.")
-        for attribute, value in ((f"Maximum{noun}", maximum), (f"Minimum{noun}", minimum),
-                                 (noun, distance_mm if key == "distance" else angle_deg)):
-            if value is not None:
-                put(attribute, si(value))
+        value = distance_mm if key == "distance" else angle_deg
+        if key in ("distance", "angle") and data.IsAdvancedMate:
+            # writing the value alone drops the limits (verified): all three go in, the value first
+            wanted = [getattr(data, noun) if value is None else si(value),
+                      getattr(data, f"Maximum{noun}") if maximum is None else si(maximum),
+                      getattr(data, f"Minimum{noun}") if minimum is None else si(minimum)]
+            if not wanted[2] - 1e-12 <= wanted[0] <= wanted[1] + 1e-12 or not wanted[2] < wanted[1]:
+                now, high, low = (round(math.degrees(v) if key == "angle" else m_to_mm(v), 6) for v in wanted)
+                raise SolidWorksError(f"'{name}' would stand at {now:g} with limits {low:g} to {high:g}: the value must lie "
+                                      "between them.")
+            old.update({k: getattr(data, k) for k in (noun, "IsAdvancedMate", f"Maximum{noun}", f"Minimum{noun}")})
+            for attribute, new in ((noun, wanted[0]), ("IsAdvancedMate", True), (f"Maximum{noun}", wanted[1]),
+                                   (f"Minimum{noun}", wanted[2])):
+                setattr(data, attribute, new)
+        elif value is not None:
+            put(noun, si(value))
         errors_before = self._mate_errors()
         done = feat.ModifyDefinition(data, self._model, None)
         asm.EditRebuild()
@@ -646,6 +680,10 @@ class MateTools:
         """Which components are fixed, fully defined or still free to move, and any mates in error."""
         asm = self._require_assembly()
         status = {c.Name2: self._constrained(c) for c in self._components(asm)}
+        # SolidWorks calls a part that a limit mate holds 'fully defined', though it still moves
+        limited = [m for m in self.list_mates()["mates"] if "maximum" in m and not m["suppressed"]]
         return {"ok": True, "components": status,
                 "free": [n for n, s in status.items() if s == "under defined"],
+                **({"moves_within_limits": {m["name"]: {k: m[k] for k in ("components", "minimum", "maximum")}
+                                            for m in limited}} if limited else {}),
                 "mate_errors": sorted(self._mate_errors())}

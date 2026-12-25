@@ -14,6 +14,7 @@ async def main():
         p = lambda n: os.path.join(D, n)
         vol = lambda d: d["mass_properties"]["volume_mm3"]
         check("status", (await do("get_status"))["connected"])
+        titles = lambda d: sorted(x["title"] for x in d["documents"]); before = titles(await do("list_documents"))
         await do("new_part"); d = await do("add_box", width_mm=80, height_mm=60, depth_mm=20); check("base: box", abs(vol(d) - 96000) < 0.01)
         d = await do("add_hole", diameter_mm=10, x_mm=20, y_mm=30); check("base: hole", abs(vol(d) - (96000 - math.pi * 25 * 20)) < 1)
         d = await do("add_fillet", radius_mm=3, edges="z"); check("base: fillet", d["ok"], str(d.get("mass_properties", {}).get("volume_mm3")))
@@ -42,5 +43,5 @@ async def main():
             q = await do("add_plane", base="front", offset_mm=300 + z); names.append((await do("add_sketch", plane=q["plane"] if isinstance(q.get("plane"), str) else q.get("feature") or q["name"], start_mm=[-h, -h], segments=[{"line": [h, -h]}, {"line": [h, h]}, {"line": [-h, h]}, {"line": [-h, -h]}]))["sketch"])
         d = await do("loft_sections", sketches=names); check("our loft through base sketches", d["ok"] and d.get("dimensions"))
         check("screenshot", (await do("screenshot", path=p("wing.png")))["ok"]); d = await do("close_part", discard_changes=True); check("discard", d["ok"])
-        check("guide", "add_hinge_mate" in (await do("modelling_guide", topic="mates"))["guide"]); left = [x["title"] for x in (await do("list_documents"))["documents"]]; check("no document left open", not left, left)
+        check("guide", "add_hinge_mate" in (await do("modelling_guide", topic="mates"))["guide"]); left = titles(await do("list_documents")); check("no document left open", left == before, left)
 asyncio.run(main()); print(D); print({k: v for k, v in results.items() if not v} or f"all {len(results)} passed")

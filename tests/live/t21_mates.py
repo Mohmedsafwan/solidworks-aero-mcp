@@ -129,4 +129,30 @@ if section("cam"):
     r = run(s.add_cam_mate, "cam", "+y", "pin-1", c); low = pos("pin-1")[1]
     for a in range(10, 91, 10): run(s.set_dimension, d["dimension"], a, quiet=True)
     high = pos("pin-1")[1]; check("cam lifts its follower from about 20 to 35", r["ok"] and abs(low - 20) < .05 and abs(high - 35) < .01, (low, high)); done()
+lug = part("lug", (s.add_box, 60, 20, 8), (s.add_hole, 10, 10, 10))
+if section("options"):
+    asm((two,), (lug, 200, 0, 0)); h, c = faces("two_holes-1", "cyl"), faces("lug-1", "cyl")[0]
+    r = run(s.add_hinge_mate, "two_holes", h[0], "+z", "lug-1", c, "-z", "+y", "+y", 30, 0, 90); a = turn("lug-1"); p = pos("lug-1")
+    check("hinge with limits starts at 30 deg", r["ok"] and abs(abs(a) - 30) < .01 and abs(p[2] - 10) < 1e-3, (a, p))
+    f = run(s.component_freedom); check("limits reported", f.get("moves_within_limits", {}).get(r.get("limit_mate"), {}).get("maximum") == 90)
+    q = run(s.set_dimension, r["dimension"], 60); check("hinge turns to 60 deg", abs(abs(turn("lug-1")) - 60) < .01, turn("lug-1"))
+    q = run(s.mate_entities, "angle", "two_holes", "+y", "lug-1", "+y", angle_deg=120); check("hinge stops short of 120 deg", not q["ok"] and abs(abs(turn("lug-1")) - 60) < .01)
+    q = run(s.edit_mate, r["limit_mate"], angle_deg=45); check("edit_mate angle", q["ok"] and abs(abs(turn("lug-1")) - 45) < .01 and (q["mate"]["minimum"], q["mate"]["maximum"]) == (0, 90), q.get("mate"))
+    q = run(s.edit_mate, r["limit_mate"], angle_deg=120); check("edit past the limit refused", not q["ok"] and abs(abs(turn("lug-1")) - 45) < .01)
+    q = run(s.add_hinge_mate, "two_holes", h[1], "+z", "lug-1", c, "-z", "+y", "+y", 30, 0, 90); check("impossible second hinge undone", not q["ok"] and run(s.list_mates)["count"] == 2); done()
+    for option, value in (("distance", 5), ("percent", 25)):
+        asm((slotted,), (pin, 200, 0, 0)); c = faces("pin-1", "cyl")[0]; r = run(s.add_slot_mate, "slotted", faces("slotted-1", "cyl")[0], "pin-1", c, option, value); p = pos("pin-1")
+        check(f"slot {option} {value}", r["ok"] and 25 - 1e-3 <= p[0] <= 75 + 1e-3 and abs(p[1] - 30) < 1e-2 and abs(p[0] - 50) > 1, p); done()
+    for option, value in (("dimension", 5), ("percent", 25)):
+        asm((plate,), (block, 40, 30, 30)); r = run(s.add_width_mate, "plate", ["-y", "+y"], "block", ["-y", "+y"], option, value); p = pos("block-1")
+        check(f"width {option} {value}", r["ok"] and min(abs(p[1] - w) for w in ((5, 35) if option == "dimension" else (10, 30, 5, 35))) < 1e-2, p); done()
+    asm((plate,), (block, 40, 20, 30)); r = run(s.add_limit_mate, "distance", "plate", "+z", "block", "-z", 5, 25, value=12)
+    r = run(s.edit_mate, r["mate"], minimum=2, maximum=40, distance_mm=35); check("edit_mate limits", r["ok"] and (r["mate"]["minimum"], r["mate"]["maximum"]) == (2, 40) and abs(pos("block-1")[2] - 45) < 1e-3, pos("block-1")); done()
+    asm((plate,), (block, 40, 20, 30)); r = run(s.mate_entities, "coincident", "plate", "vertex@100,60,10", "block", "vertex@0,0,0"); p = pos("block-1")
+    check("vertex on vertex", r["ok"] and max(abs(a - b) for a, b in zip(p, (100, 60, 10))) < 1e-3, p); done()
+    asm((plate,), (pin, 150, 0, 0)); r = run(s.mate_entities, "concentric", "plate", faces("plate-1", "cyl")[0], "pin", faces("pin-1", "cyl")[0]); n = r["mate"]
+    r = run(s.edit_mate, n, lock_rotation=True); check("edit_mate lock_rotation", r["ok"]); done()
+    run(s.open_part, block, quiet=True); ax = run(s.add_axis, [0, 0, 0], [20, 0, 0], name="Spin"); block_ax = os.path.join(D, "block_axis.sldprt"); run(s.save_part, block_ax, quiet=True); done()
+    asm((plate,), (block_ax, 40, 20, 30)); r = run(s.mate_entities, "coincident", "plate", "edge@50,60,10", "block_axis", "axis:Spin"); p = pos("block_axis-1")
+    check("named axis on an edge", r["ok"] and abs(p[1] - 60) < 1e-3 and abs(p[2] - 10) < 1e-3, p); done()
 print({k: v for k, v in results.items() if not v} or f"all {len(results)} passed")

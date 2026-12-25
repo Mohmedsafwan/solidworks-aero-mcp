@@ -1,9 +1,9 @@
-"""SolidWorks operations for the companion server.
+"""SolidWorks operations for sw-aero.
 
 AeroSession extends solidworks-mcp's SolidWorksSession, so it inherits its COM
-binding, guarded calls (a failed call is rolled back), plane helpers and mass
-properties. It works on SolidWorks' ACTIVE document: the main server makes its
-current part active on every call, so both servers act on the same part.
+binding, guarded calls (a failed call is rolled back), plane helpers and every
+modelling method; base_tools.py serves those as tools too. It works on SolidWorks'
+ACTIVE document, so it also follows a person or another server that switches it.
 
 solidworks-mcp is pinned (pyproject.toml) because this module uses its
 internal helpers (_plane_at, _plane_frame, _finish_feature, ...).
