@@ -8,6 +8,15 @@ It serves **208 tools**: 125 of its own, plus 83 from
 [solidworks-mcp](https://github.com/hjbaard/SolidWorks-MCP) by Henk Jan Baard (MIT), which it builds on.
 You only need to register this one server.
 
+<p align="center">
+  <img src="docs/images/uav.png" width="70%" alt="Grey and orange fixed-wing UAV with propeller, landing gear and tail, modelled in SolidWorks">
+</p>
+<p align="center">
+  <img src="docs/images/uav_exploded.png" width="48%" alt="Exploded view of the UAV: wings, spar, fuselage, motor, landing gear and tail surfaces">
+  <img src="docs/images/uav_front.png" width="48%" alt="The UAV from low at the front, showing its landing gear and wing underside">
+</p>
+<p align="center"><em>Demo: a UAV with a 1.8 m span, modelled, assembled and exploded in SolidWorks 2025 with these tools.</em></p>
+
 - Works on SolidWorks' **active** document, in millimetres and degrees.
 - Modelling calls return the measured volume, mass and bounding box, so the agent can check its own work.
 - Failures come back as `{"ok": false, "error": ...}` and the part is left as it was.
