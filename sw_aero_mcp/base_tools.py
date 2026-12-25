@@ -1,0 +1,62 @@
+"""The tools of solidworks-mcp (H. J. Baard, MIT) served by sw-aero itself, on one session.
+
+Its tool functions are used as they are, from the pinned package: they look their session and COM
+thread up when called, so pointing those at ours is all it takes. Where both had a tool for the same
+job only one is offered, see REPLACED.
+"""
+
+import re
+from importlib import resources
+
+from solidworks_mcp import server as base
+
+# solidworks-mcp tool -> why sw-aero's own is offered instead
+REPLACED = {
+    "add_mate": "ours also takes edges, vertices, planes, axes and the origin, adds tangent and lock, measures alike",
+    "set_material": "ours also does bodies, components and configurations; density_kg_m3 works the same",
+    "set_appearance": "ours also does faces, bodies, features and library finishes",
+    "loft_sketches": "loft_sections does the same loft, and airfoil splines, guide curves and skins",
+    "close_part": "ours works on the active document, so it keeps unsaved changes unless told otherwise",
+}
+
+
+def adopt(mcp, session, worker) -> list:
+    """Register the base server's tools on ours; returns their names."""
+    idle = base._worker
+    base._session, base._worker = session, worker
+    if idle is not None and idle is not worker:
+        idle.shutdown()  # the COM thread the import started
+    names = []
+    for tool in base.mcp._tool_manager.list_tools():
+        if tool.name not in REPLACED:
+            mcp.add_tool(tool.fn, name=tool.name, description=tool.description)
+            names.append(tool.name)
+    return names
+
+
+def guide_text() -> str:
+    """The base modelling guide, put right where our tools differ, and our chapters after it."""
+    text = resources.files("solidworks_mcp").joinpath("guide.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    text = re.sub(r"(set_appearance\([^)]*?)component=(\"[^\"]+\"|\.\.\.)", r"\1components=[\2]", text)
+    text = re.sub(r"With no current document, `close_part`.*?(?=\n- )", "`close_part` keeps a document with\n"
+                  "  unsaved changes open unless `discard_changes=True`.", text, flags=re.DOTALL)
+    ours = resources.files("sw_aero_mcp").joinpath("guide.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    return f"{text.rstrip()}\n\n{ours}"
+
+
+def chapters() -> dict:
+    """{'mates': text, ...}: the guide by chapter, keyed by its heading without the number."""
+    out = {}
+    for part in re.split(r"^(?=## )", guide_text(), flags=re.MULTILINE)[1:]:
+        heading = re.sub(r"^\d+\.\s*", "", part.split("\n", 1)[0][3:].strip())
+        out[heading.lower()] = part.strip()
+    return out
+
+
+def chapter(topic: str) -> dict:
+    found = chapters()
+    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]+", topic.lower())]
+    hits = [h for h in found if words and all(w in h for w in words)]
+    if not hits:
+        return {"ok": not words, "topics": list(found), **({"error": f"No chapter on '{topic}'."} if words else {})}
+    return {"ok": True, "guide": "\n\n".join(found[h] for h in hits)}

@@ -1,0 +1,39 @@
+[project]
+name = "sw-aero-mcp"
+version = "0.1.0"
+description = "MCP server for SolidWorks: wings, fuselages, surfaces, mates, materials, drawings and aircraft sizing, driven by an AI agent."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["solidworks", "mcp", "cad", "aerospace", "airfoil", "uav", "aircraft-design"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "solidworks-mcp==0.22.0",  # reuses its COM binding and session internals: pinned on purpose
+    "mcp>=1.26,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/Mohmedsafwan/solidworks-aero-mcp"
+
+[project.scripts]
+sw-aero-mcp = "sw_aero_mcp.server:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["sw_aero_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
