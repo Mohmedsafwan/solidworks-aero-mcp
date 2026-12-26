@@ -1,5 +1,8 @@
 import pytest
-from sw_aero_mcp.session_batch3 import mac_geometry
+
+pytest.importorskip("pythoncom", reason="the session classes need pywin32")
+
+from sw_aero_mcp.session_batch3 import mac_geometry  # noqa: E402
 
 
 def test_mac_rectangular_wing():
