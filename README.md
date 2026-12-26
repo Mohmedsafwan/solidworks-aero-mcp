@@ -26,30 +26,24 @@ You only need to register this one server.
 ## Requirements
 
 - Windows with SolidWorks installed and running (developed on SolidWorks 2025 SP4.1; other versions are untested)
-- [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer
+- [uv](https://docs.astral.sh/uv/), which also fetches Python if you don't have 3.11 or newer
 
 ## Install
 
-```powershell
-git clone https://github.com/Mohmedsafwan/solidworks-aero-mcp
-cd solidworks-aero-mcp
-uv sync
-```
-
-Register it with Claude Code, from inside that folder:
+Claude Code:
 
 ```powershell
-claude mcp add sw-aero --scope user -- uv --directory "$PWD" run sw-aero-mcp
+claude mcp add sw-aero --scope user -- uvx sw-aero-mcp
 ```
 
-Or add it to another client's MCP configuration, such as Claude Desktop's `claude_desktop_config.json`:
+Claude Desktop (`claude_desktop_config.json`) and other MCP clients:
 
 ```json
 {
   "mcpServers": {
     "sw-aero": {
-      "command": "uv",
-      "args": ["--directory", "C:\\path\\to\\solidworks-aero-mcp", "run", "sw-aero-mcp"]
+      "command": "uvx",
+      "args": ["sw-aero-mcp"]
     }
   }
 }
@@ -119,14 +113,16 @@ knit_surfaces()                                           # a solid wing
 The sizing and strength tools are first-order hand calculations for early design. They do not replace proper analysis,
 testing or certification.
 
-## Tests
+## Development
 
 ```powershell
+git clone https://github.com/Mohmedsafwan/solidworks-aero-mcp
+cd solidworks-aero-mcp
 uv sync --extra dev
 uv run python -m pytest
 ```
 
-These need no SolidWorks. The scripts in `tests/live` run against a running SolidWorks, one at a time
+The tests need no SolidWorks. The scripts in `tests/live` run against a running SolidWorks, one at a time
 (`uv run python tests/live/t1_wing.py`); they open new documents and save to `%TEMP%\sw_aero_test`. The weldment
 scripts also need `square_tube_20x2` and `round_tube_16x1.5`, made once with `make_weldment_profile`.
 `t21` to `t24` cover the mates, surfaces, materials and merged server; the older ones are a mix of tests and
