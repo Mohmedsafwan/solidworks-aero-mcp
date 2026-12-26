@@ -65,6 +65,8 @@ them alone. Set the environment variable `SW_AERO_HOME` to use another folder.
 
 ## Tools
 
+Its own 125 tools:
+
 | Area | Tools |
 |---|---|
 | Airfoils and wings | `airfoil_info`, `add_airfoil_sketch`, `loft_sections`, `add_wing` |
@@ -84,8 +86,22 @@ them alone. Set the environment variable `SW_AERO_HOME` to use another folder.
 | Weldments | `make_weldment_profile`, `add_structural_member`, `add_end_caps`, `add_gusset`, `cut_list` |
 | Bodies, properties, help | `move_copy_body`, `delete_body`, `get_custom_properties`, `set_custom_properties`, `delete_custom_property`, `close_part`, `modelling_guide` |
 
-From solidworks-mcp come the general part and assembly tools: boxes, extrudes, revolves, sweeps, holes, threads,
-fillets, patterns, equations, interference and motion checks, printability, mesh comparison and STEP/STL export.
+From [solidworks-mcp](https://github.com/hjbaard/SolidWorks-MCP) by Henk Jan Baard come the other 83, the general part
+and assembly tools:
+
+| Area | Tools |
+|---|---|
+| Documents | `get_status`, `new_part`, `open_part`, `save_part`, `new_assembly`, `open_assembly`, `save_assembly`, `list_documents`, `activate_document`, `rebuild` |
+| Solids | `add_box`, `add_disc`, `add_cylinder`, `add_cone`, `add_extruded_profile`, `add_extruded_spline`, `add_extruded_slot`, `add_extruded_profile_on_plane`, `add_extruded_profile_on_face`, `add_revolved_profile`, `add_swept_pipe`, `add_swept_profile`, `add_lofted_solid`, `add_boss_on_face`, `add_text_on_face`, `add_rib`, `add_shell` |
+| Holes, threads and cuts | `add_hole`, `add_counterbore_hole`, `add_hole_on_face`, `add_hole_wizard`, `add_thread`, `cut_profile`, `cut_profile_on_face`, `cut_profile_through_plane`, `cut_offset_pocket`, `cut_slot` |
+| Sketches and planes | `add_plane`, `add_sketch`, `read_sketch`, `extrude_sketch`, `cut_sketch` |
+| Fillets, chamfers and patterns | `add_fillet`, `add_full_round`, `add_chamfer`, `add_linear_pattern`, `add_circular_pattern`, `add_mirror` |
+| Bodies | `list_bodies`, `combine_bodies`, `split_body` |
+| Features, dimensions and equations | `list_features`, `delete_feature`, `suppress_feature`, `reorder_feature`, `list_dimensions`, `set_dimension`, `set_equation`, `set_equations`, `list_equations`, `delete_equation` |
+| Assemblies | `insert_component`, `list_components`, `replace_component`, `delete_component`, `set_component_transform`, `delete_mate`, `suppress_mate`, `check_interference`, `check_motion`, `swept_region`, `measure_distance`, `get_assembly_bounding_box` |
+| Measuring and checking | `get_mass_properties`, `get_bounding_box`, `list_faces`, `list_edges`, `check_printability`, `slice_mesh`, `compare_with_mesh` |
+| Output | `export` (STEP, STL, IGES, Parasolid, 3MF), `screenshot`, `make_drawing` |
+
 Where both servers had a tool for the same job, only one is offered
 ([`base_tools.py`](https://github.com/Mohmedsafwan/solidworks-aero-mcp/blob/main/sw_aero_mcp/base_tools.py) says which and why).
 
