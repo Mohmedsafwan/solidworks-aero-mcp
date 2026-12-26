@@ -1,5 +1,7 @@
 # solidworks-aero-mcp
 
+<!-- mcp-name: io.github.Mohmedsafwan/solidworks-aero-mcp -->
+
 An MCP server that lets Claude, or any other MCP client, design aircraft and general mechanical parts in
 **your own running SolidWorks**: airfoils, wings, fuselages, surfaces, assemblies, materials, drawings and
 first-order aircraft sizing.
@@ -9,11 +11,11 @@ It serves **208 tools**: 125 of its own, plus 83 from
 You only need to register this one server.
 
 <p align="center">
-  <img src="docs/images/uav.png" width="70%" alt="Grey and orange fixed-wing UAV with propeller, landing gear and tail, modelled in SolidWorks">
+  <img src="https://raw.githubusercontent.com/Mohmedsafwan/solidworks-aero-mcp/main/docs/images/uav.png" width="70%" alt="Grey and orange fixed-wing UAV with propeller, landing gear and tail, modelled in SolidWorks">
 </p>
 <p align="center">
-  <img src="docs/images/uav_exploded.png" width="48%" alt="Exploded view of the UAV: wings, spar, fuselage, motor, landing gear and tail surfaces">
-  <img src="docs/images/uav_front.png" width="48%" alt="The UAV from low at the front, showing its landing gear and wing underside">
+  <img src="https://raw.githubusercontent.com/Mohmedsafwan/solidworks-aero-mcp/main/docs/images/uav_exploded.png" width="48%" alt="Exploded view of the UAV: wings, spar, fuselage, motor, landing gear and tail surfaces">
+  <img src="https://raw.githubusercontent.com/Mohmedsafwan/solidworks-aero-mcp/main/docs/images/uav_front.png" width="48%" alt="The UAV from low at the front, showing its landing gear and wing underside">
 </p>
 <p align="center"><em>Demo: a UAV with a 1.8 m span, modelled, assembled and exploded in SolidWorks 2025 with these tools.</em></p>
 
@@ -58,6 +60,9 @@ Start SolidWorks, then ask for something like:
 > Make a NACA 2412 wing: 200 mm root chord, 100 mm tip chord, 500 mm semi-span, 5° leading-edge sweep and
 > 2° washout. Then give me its MAC and wetted area.
 
+Your custom materials and weldment profiles are kept in the `sw-aero-mcp` folder in your home folder, so updates leave
+them alone. Set the environment variable `SW_AERO_HOME` to use another folder.
+
 ## Tools
 
 | Area | Tools |
@@ -82,7 +87,7 @@ Start SolidWorks, then ask for something like:
 From solidworks-mcp come the general part and assembly tools: boxes, extrudes, revolves, sweeps, holes, threads,
 fillets, patterns, equations, interference and motion checks, printability, mesh comparison and STEP/STL export.
 Where both servers had a tool for the same job, only one is offered
-([`base_tools.py`](sw_aero_mcp/base_tools.py) says which and why).
+([`base_tools.py`](https://github.com/Mohmedsafwan/solidworks-aero-mcp/blob/main/sw_aero_mcp/base_tools.py) says which and why).
 
 **Airfoils** are NACA 4-digit (`2412`), standard 5-digit (`23012`), or a Selig or Lednicer `.dat` file, for example
 from the UIUC database. Span runs along +Z, chord along +X and thickness along +Y; twist is nose-up positive about
@@ -130,7 +135,7 @@ experiments, and some stop at tools that have changed since.
 ## Credits and license
 
 Built on [solidworks-mcp](https://github.com/hjbaard/SolidWorks-MCP) by Henk Jan Baard, installed as a dependency
-(MIT). This project is released under the [MIT License](LICENSE).
+(MIT). This project is released under the [MIT License](https://github.com/Mohmedsafwan/solidworks-aero-mcp/blob/main/LICENSE).
 
 SOLIDWORKS is a registered trademark of Dassault Systèmes. This project is not affiliated with or endorsed by
 Dassault Systèmes.

@@ -1,4 +1,5 @@
 import json, os, tempfile
+from sw_aero_mcp.paths import PROFILE_DIR
 from sw_aero_mcp.session import AeroSession
 s = AeroSession(); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "b3"); os.makedirs(D, exist_ok=True)
 def run(fn, *a, **k):
@@ -23,7 +24,7 @@ for k, sz in (("square_tube", [20, 2]), ("round_tube", [16, 1.5]), ("angle", [25
     run(s.make_weldment_profile, k, sz)
 run(s.new_part)
 run(s.add_3d_sketch, [[0,0,0],[300,0,0],[300,200,0],[0,200,0],[0,0,0]], spline=False, name="Frame")
-prof = os.path.join(os.getcwd(), "profiles", "square_tube_20x2.sldlfp")
+prof = os.path.join(PROFILE_DIR, "square_tube_20x2.sldlfp")
 run(s.add_structural_member, "Frame", prof)
 run(s.add_end_caps, 2)
 run(s.cut_list, os.path.join(D, "cutlist.csv"))

@@ -13,11 +13,12 @@ from solidworks_mcp import binding
 from solidworks_mcp.errors import SolidWorksError
 from solidworks_mcp.units import m_to_mm, mm_to_m
 
+from .paths import PROFILE_DIR
+
 SW_DOC_PART, SW_DOC_ASSEMBLY, SW_DOC_DRAWING = 1, 2, 3
 SW_BODY_SOLID = 0
 SWBODYINTERSECT = 15901
 SW_SAVE_SILENT, SW_SAVE_CURRENT = 1, 0
-PROFILE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "profiles")
 GTOL_SYMBOLS = {"position": "<IGTOL-POSI>", "flatness": "<IGTOL-FLAT>", "perpendicularity": "<IGTOL-PERP>",
                 "parallelism": "<IGTOL-PARL>", "concentricity": "<IGTOL-CONC>", "circularity": "<IGTOL-CIRC>",
                 "cylindricity": "<IGTOL-CYL>", "straightness": "<IGTOL-STRA>", "angularity": "<IGTOL-ANGL>",
@@ -313,7 +314,7 @@ class Batch3:
         """A weldment profile (.sldlfp) for add_structural_member, since no profile
         library is installed. kind and size_mm: round_tube [OD, wall],
         square_tube [side, wall], rect_tube [w, h, wall], round_bar [D],
-        flat_bar [w, t], angle [w, h, t]. Saved in the project's profiles folder."""
+        flat_bar [w, t], angle [w, h, t]. Saved in the profiles folder (paths.py)."""
         sw = self._ensure()
         kinds = {"round_tube": 2, "square_tube": 2, "rect_tube": 3, "round_bar": 1, "flat_bar": 2, "angle": 3}
         if kind not in kinds or len(size_mm) != kinds[kind]:

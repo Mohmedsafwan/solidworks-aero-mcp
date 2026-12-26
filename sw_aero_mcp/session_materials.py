@@ -10,6 +10,7 @@ from solidworks_mcp import binding
 from solidworks_mcp.errors import SolidWorksError
 
 from . import materials_db as db
+from .paths import MATERIALS_FILE as OWN_DATABASE
 
 SW_DOC_PART, SW_DOC_ASSEMBLY = 1, 2
 SW_FILE_LOCATIONS_MATERIALS = 28
@@ -19,8 +20,6 @@ SW_TWO_COLOURS = 2
 # swBodyMaterialApplicationError_e
 BODY_ERRORS = {-1: "unknown error", 2: "the part is read-only", 3: "an external reference is in the way",
                4: "the part is rolled back", 5: "no such configuration", 6: "no such material or database"}
-OWN_DATABASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials",
-                            "sw-aero materials.sldmat")
 
 
 def _letters(text: str) -> str:

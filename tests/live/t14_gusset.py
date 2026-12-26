@@ -1,6 +1,7 @@
 import json, os
+from sw_aero_mcp.paths import PROFILE_DIR
 from sw_aero_mcp.session import AeroSession
-s = AeroSession(); P = os.path.abspath("profiles/square_tube_20x2.sldlfp")
+s = AeroSession(); P = os.path.join(PROFILE_DIR, "square_tube_20x2.sldlfp")
 def run(fn, *a, **k):
     try: r = s.run_guarded(fn, *a, **k)
     except Exception as e: r = {"ok": False, "error": f"{type(e).__name__}: {e}"}

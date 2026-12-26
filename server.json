@@ -1,0 +1,29 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Mohmedsafwan/solidworks-aero-mcp",
+  "title": "SolidWorks Aero MCP",
+  "description": "Design wings, UAVs, surfaces, assemblies and drawings in your own SolidWorks, with aero sizing.",
+  "repository": {
+    "url": "https://github.com/Mohmedsafwan/solidworks-aero-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "sw-aero-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SW_AERO_HOME",
+          "description": "Folder for your custom materials and weldment profiles (default: sw-aero-mcp in your home folder)",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

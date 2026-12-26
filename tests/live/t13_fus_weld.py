@@ -1,4 +1,5 @@
 import json, math, os
+from sw_aero_mcp.paths import PROFILE_DIR
 from sw_aero_mcp.session import AeroSession
 s = AeroSession()
 def run(fn, *a, **k):
@@ -19,9 +20,9 @@ run(s.get_mass_properties)
 # weldment: T frame
 run(s.new_part)
 run(s.add_3d_sketch, [[0,0,0],[400,0,0]], spline=False, name="Base")
-run(s.add_structural_member, "Base", os.path.abspath("profiles/square_tube_20x2.sldlfp"), name="BaseTube")
+run(s.add_structural_member, "Base", os.path.join(PROFILE_DIR, "square_tube_20x2.sldlfp"), name="BaseTube")
 run(s.add_3d_sketch, [[200,0,0],[200,300,0]], spline=False, name="Upright")
-run(s.add_structural_member, "Upright", os.path.abspath("profiles/square_tube_20x2.sldlfp"), name="UpTube")
+run(s.add_structural_member, "Upright", os.path.join(PROFILE_DIR, "square_tube_20x2.sldlfp"), name="UpTube")
 run(s.trim_members, [[200, 150, 10]], [[200, 0, 10]])
 run(s.add_gusset, [[230, 10, 0]], [[210, 40, 0]], 40, 40, 3) if False else None
 run(s.add_gusset, [230, 10, 0], [210, 40, 0], 40, 40, 3)
