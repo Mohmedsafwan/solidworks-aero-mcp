@@ -1,6 +1,6 @@
 [project]
 name = "sw-aero-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "MCP server for SolidWorks: wings, fuselages, surfaces, mates, materials, drawings and aircraft sizing, driven by an AI agent."
 readme = "README.md"
 license = "MIT"
