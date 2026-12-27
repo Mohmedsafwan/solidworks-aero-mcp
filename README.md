@@ -160,6 +160,13 @@ only that one. The weldment scripts also need `square_tube_20x2` and `round_tube
 `t21` to `t41` cover the tools group by group (`t21` alone needs 7 GB: run its sections in parts); the older ones are a mix of tests and experiments, and some stop at tools
 that have changed since.
 
+## Listed on Glama
+
+[![solidworks-aero-mcp MCP server](https://glama.ai/mcp/servers/Mohmedsafwan/solidworks-aero-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Mohmedsafwan/solidworks-aero-mcp)
+
+On [its Glama page](https://glama.ai/mcp/servers/Mohmedsafwan/solidworks-aero-mcp) you can browse the tools and see the quality score before installing. Using the tools needs
+SolidWorks on your own computer.
+
 ## Credits and license
 
 Built on [solidworks-mcp](https://github.com/hjbaard/SolidWorks-MCP) by Henk Jan Baard, installed as a dependency
