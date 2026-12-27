@@ -1,6 +1,7 @@
 import json, os, sys
 from sw_aero_mcp.session import AeroSession
-s = AeroSession()
+from own import guard
+s = guard(AeroSession())
 OUT = os.path.join(os.environ["TEMP"], "sw_aero_test"); os.makedirs(OUT, exist_ok=True)
 def run(fn, *a, **k):
     try: r = s.run_guarded(fn, *a, **k)

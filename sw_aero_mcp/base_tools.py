@@ -53,10 +53,20 @@ def chapters() -> dict:
     return out
 
 
+# what else people call it: the word in the heading
+ALSO = {"mold": "mould", "molded": "moulded", "molding": "mould", "moulding": "mould", "casting": "cast", "welding": "weldment",
+        "assemblie": "assembly", "configuration": "variant", "export": "file", "import": "file", "enclosure": "boxe",
+        "milling": "milled", "turning": "turned", "beam": "strength",
+        "render": "picture", "screenshot": "picture", "tubing": "tube", "sheetmetal": "sheet"}
+
+
 def chapter(topic: str) -> dict:
+    """The chapters whose heading has every word of the topic: as a word, or else as a part of one."""
     found = chapters()
-    words = [w.rstrip("s") for w in re.findall(r"[a-z0-9]+", topic.lower())]
-    hits = [h for h in found if words and all(w in h for w in words)]
+    words = [ALSO.get(w, w) for w in (w.rstrip("s") for w in re.findall(r"[a-z0-9]+", topic.lower()))]
+    whole = {h: {w.rstrip("s") for w in re.findall(r"[a-z0-9]+", h)} for h in found}
+    hits = ([h for h in found if words and all(w in whole[h] for w in words)]
+            or [h for h in found if words and all(w in h for w in words)])
     if not hits:
         return {"ok": not words, "topics": list(found), **({"error": f"No chapter on '{topic}'."} if words else {})}
     return {"ok": True, "guide": "\n\n".join(found[h] for h in hits)}

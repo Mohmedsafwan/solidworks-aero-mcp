@@ -233,7 +233,9 @@ class SurfaceTools:
         before = self._start()
         for d, sketches in enumerate(rows):
             for i, sketch in enumerate(sketches):
-                self._select_sketch(sketch, True, 8193 + d + 8192 * i)
+                # by the feature, not by a point: the point's place on the screen then decides whether it works
+                if not self._history_feature(sketch).Select2(True, 8193 + d + 8192 * i):
+                    raise SolidWorksError(f"Could not select the sketch '{sketch}'.")
         fm = self._fm()
         for d, sketches in enumerate(rows):
             for i in range(len(sketches)):

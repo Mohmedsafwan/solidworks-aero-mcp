@@ -6,7 +6,6 @@ list_edges give, as '#5' or 5.
 """
 
 import math
-import os
 
 import pythoncom
 import win32com.client
@@ -37,6 +36,56 @@ def _index(selector) -> int:
     if not text.isdigit():
         raise SolidWorksError(f"Give a face/edge by its list_faces / list_edges index ('#5'), not {selector!r}.")
     return int(text)
+
+
+def bent_path(points_mm: list, radius_mm: float) -> list:
+    """An open polyline with its corners rounded: [start, end] for a line, [start, middle, end] for an arc, in order."""
+    pts = [[float(c) for c in p] for p in points_mm]
+    chain, here, used = [], pts[0], 0.0
+    for i in range(1, len(pts) - 1):
+        a, b, c = pts[i - 1:i + 2]
+        into, out = math.dist(a, b), math.dist(b, c)
+        if not into or not out:
+            raise SolidWorksError(f"Points {i} and {i + 1} or {i + 2} are the same.")
+        u, v = [(q - p) / into for p, q in zip(a, b)], [(q - p) / out for p, q in zip(b, c)]
+        turn = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v)))))
+        if turn < 1e-6:
+            continue
+        if turn > math.pi - 1e-3:
+            raise SolidWorksError(f"The path turns straight back at point {i + 1}, {b}.")
+        cut = radius_mm * math.tan(turn / 2)
+        after = 0.0 if i == len(pts) - 2 else cut_at(pts, i + 1, radius_mm)
+        if used + cut > into + 1e-9 or cut + after > out + 1e-9:
+            raise SolidWorksError(f"A bend of radius {radius_mm:g} does not fit at point {i + 1}, {b}: it takes {cut:.3g} mm of "
+                                  f"the straight on either side ({into:.4g} and {out:.4g} mm, less what the next bends take).")
+        start, end = [q - cut * x for q, x in zip(b, u)], [q + cut * x for q, x in zip(b, v)]
+        inward = [y - x for x, y in zip(u, v)]  # from the corner to the centre of the bend
+        size = math.hypot(*inward)
+        sag = radius_mm / math.cos(turn / 2) - radius_mm
+        if math.dist(here, start) > 1e-6:
+            chain.append([here, start])
+        chain.append([start, [q + sag * x / size for q, x in zip(b, inward)], end])
+        here, used = end, cut
+    if math.dist(here, pts[-1]) > 1e-6:
+        chain.append([here, pts[-1]])
+    return chain
+
+
+def cut_at(pts: list, i: int, radius_mm: float) -> float:
+    """How much of the straights a bend at point i takes."""
+    u, v = [[q - p for p, q in zip(a, b)] for a, b in ((pts[i - 1], pts[i]), (pts[i], pts[i + 1]))]
+    size = math.hypot(*u) * math.hypot(*v)
+    if not size:
+        return 0.0
+    turn = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v)) / size)))
+    return radius_mm * math.tan(turn / 2) if turn < math.pi - 1e-3 else 0.0
+
+
+def _arc_length(a: list, m: list, b: list) -> float:
+    half = math.dist(a, b) / 2
+    sag = math.dist(m, [(x + y) / 2 for x, y in zip(a, b)])
+    radius = (half * half + sag * sag) / (2 * sag)
+    return 2 * radius * math.atan2(half, radius - sag)
 
 
 class MoreTools:
@@ -152,13 +201,16 @@ class MoreTools:
         return {"ok": True, **r}
 
     def add_3d_sketch(self, points_mm: list, spline: bool = True, closed: bool = False,
-                      name: str | None = None) -> dict:
+                      name: str | None = None, bend_radius_mm: float = 0.0) -> dict:
         """A 3D sketch through model points: a spline (guide curve, sweep path,
-        leading-edge line) or a polyline."""
+        leading-edge line) or a polyline, its corners rounded with bend_radius_mm (a pipe's centreline)."""
         model = self._require_model()
         self._require_part()
         if len(points_mm) < 2:
             raise SolidWorksError("Give at least 2 points.")
+        if bend_radius_mm and (spline or closed or bend_radius_mm < 0):
+            raise SolidWorksError("bend_radius_mm rounds the corners of an open polyline: spline=False, closed=False.")
+        chain = bent_path(points_mm, bend_radius_mm) if bend_radius_mm else []
         pts = [[mm_to_m(c) for c in p] for p in points_mm]
         if closed:
             pts.append(pts[0])
@@ -174,20 +226,31 @@ class MoreTools:
                 if s is None:
                     raise SolidWorksError("CreateSpline2 failed in the 3D sketch.")
                 segs.append(s)
+            elif chain:
+                for part in chain:
+                    a, *mid, b = [[mm_to_m(c) for c in p] for p in part]
+                    segs.append(sk.Create3PointArc(*a, *b, *mid[0]) if mid else sk.CreateLine(*a, *b))
             else:
                 for a, b in zip(pts, pts[1:]):
                     segs.append(sk.CreateLine(*a, *b))
+            if any(s is None for s in segs):
+                raise SolidWorksError("SolidWorks did not draw the whole path. Two of the points may be the same.")
             model.ClearSelection2(True)
             for s in segs:
                 binding.wrap(s, self._mod.ISketchSegment).Select4(True, None)
             model.SketchAddConstraints("sgFIXED")
+            drawn = m_to_mm(sum(binding.wrap(s, self._mod.ISketchSegment).GetLength() for s in segs))
         finally:
             sk.AddToDB = False
             model.ClearSelection2(True)
             sk.Insert3DSketch(True)
         feat = self._take_new(before, "3D sketch", name)
+        if chain:
+            asked = sum(math.dist(*part) if len(part) == 2 else _arc_length(*part) for part in chain)
+            if abs(drawn - asked) > 1e-3 * asked:
+                raise SolidWorksError(f"The path came out {drawn:.3f} mm long instead of {asked:.3f}.")
         length = sum(math.dist(a, b) for a, b in zip(points_mm, points_mm[1:]))
-        return {"ok": True, "sketch": feat.Name, "points": len(points_mm),
+        return {"ok": True, "sketch": feat.Name, "points": len(points_mm), "length_mm": round(drawn, 3),
                 "polyline_length_mm": round(length, 3)}
 
     def _finish_any(self, feat, name: str) -> dict:

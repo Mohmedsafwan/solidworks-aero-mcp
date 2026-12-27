@@ -1,6 +1,7 @@
 import json, os
 from sw_aero_mcp.session import AeroSession
-s = AeroSession()
+from own import guard
+s = guard(AeroSession())
 def run(fn, *a, **k):
     try: r = s.run_guarded(fn, *a, **k)
     except Exception as e: r = {"ok": False, "error": f"{type(e).__name__}: {e}"}

@@ -106,15 +106,15 @@ def test_base_tools_are_served_once_each():
 def test_guide_names_only_tools_that_exist():
     names = set(tool_names())
     ours = (resources.files("sw_aero_mcp") / "guide.md").read_text(encoding="utf-8")
-    called = set(re.findall(r"`((?:add|list|set|get|create|edit|copy|check|trim|knit|fillet|extend|thicken|flatten|split"
-                            r"|project|inspect|replace|cut|component|loft)_[a-z_]+)", ours + server.INSTRUCTIONS))
-    assert len(called) > 40 and called <= names, called - names
+    called = {w for w in re.findall(r"`([a-z0-9]+(?:_[a-z0-9]+)+)(?=[`(])", ours + server.INSTRUCTIONS)}
+    called -= {"failing_features", "length_mm", "min_radius_mm", "polar_mm4"}  # what tools give back
+    assert len(called) > 150 and called <= names, called - names
     assert set(re.findall(r"\b((?:add|list|set|save|new|make|close|component|loft|trim|knit|check)_[a-z_]+)", server.INSTRUCTIONS)) - names <= {"add_box"}
 
 
 def test_guide_chapters():
-    for topic in ("mates", "surfaces", "materials", "recipes", "dimensions", "3d printing", "reverse-engineering",
-                  "conventions", "limits"):
+    for topic in ("mates", "surfaces", "materials", "shaping", "drawings", "tolerances", "changing", "recipes", "dimensions", "3d printing",
+                  "reverse-engineering", "conventions", "limits"):
         assert base_tools.chapter(topic)["ok"], topic
     assert base_tools.chapter("")["topics"] and not base_tools.chapter("cooking")["ok"]
     text = base_tools.guide_text()
@@ -136,4 +136,4 @@ def test_every_tool_passes_its_arguments_in_the_method_order():
             assert None in passed or passed == params[:len(passed)], fn.name
             assert ast.get_docstring(fn), fn.name
             checked += 1
-    assert checked > 115
+    assert checked > 225

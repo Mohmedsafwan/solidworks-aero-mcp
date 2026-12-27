@@ -2,8 +2,9 @@ import json
 import os
 
 from sw_aero_mcp.session import AeroSession
+from own import guard
 
-s = AeroSession()
+s = guard(AeroSession())
 OUT = os.path.join(os.environ["TEMP"], "sw_aero_test")
 os.makedirs(OUT, exist_ok=True)
 

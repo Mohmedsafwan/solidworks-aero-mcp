@@ -1,7 +1,8 @@
 """Live test of the batch 5 surface, body and curve tools. Needs SolidWorks running."""
 import math, sys
 from sw_aero_mcp.session import AeroSession
-s = AeroSession(); results = {}
+from own import guard
+s = guard(AeroSession()); results = {}
 def run(fn, *a, quiet=False, **k):
     try: r = s.run_guarded(fn, *a, **k)
     except Exception as e: r = {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -48,6 +49,9 @@ if section("facefillet"):
 if section("boundary"):
     for z in (0, 40, 80): run(s.add_profile_sketch, [{"points": [[0, 0], [25, 10 + z / 8], [50, 0]], "kind": "spline"}], offset_mm=z, name=f"C{z}", quiet=True)
     r = run(s.add_boundary_surface, ["C0", "C40", "C80"]); check("boundary, one direction", r["ok"] and r.get("area_added_mm2", 0) > 4000, r.get("area_added_mm2")); end()
+    run(s.new_part, quiet=True)
+    for z in (0, 40, 80): run(s.add_profile_sketch, [{"points": [[0, 0], [25, 10 + z / 8], [50, 0]], "kind": "spline"}], offset_mm=z, name=f"C{z}", quiet=True)
+    s._model.ShowNamedView2("*Front", -1); r = run(s.loft_sections, ["C0", "C40", "C80"], True); check("skin through curves behind each other", r["ok"] and abs(r["surface_bodies"][0]["area_mm2"] - 4848) < 5, r.get("surface_bodies")); end()
     run(s.new_part, quiet=True); run(s.add_profile_sketch, [{"points": [[0, 0], [50, 0]]}], name="U0", quiet=True); run(s.add_profile_sketch, [{"points": [[0, 0], [50, 0]]}], offset_mm=80, name="U1", quiet=True)
     for x, n in ((0, "V0"), (50, "V1")): run(s.add_3d_sketch, [[x, 0, 0], [x, 15, 40], [x, 0, 80]], name=n, quiet=True)
     r = run(s.add_boundary_surface, ["U0", "U1"], ["V0", "V1"]); check("boundary, two directions", r["ok"] and r.get("area_added_mm2", 0) > 4000, r.get("area_added_mm2")); end()

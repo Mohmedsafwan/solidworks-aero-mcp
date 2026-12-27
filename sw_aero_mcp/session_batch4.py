@@ -2,16 +2,12 @@
 
 import datetime
 import math
-import re
 
-import pythoncom
-import win32com.client
 from solidworks_mcp import binding
 from solidworks_mcp.errors import SolidWorksError
 from solidworks_mcp.units import m_to_mm, mm_to_m
 
 from . import aero_calc
-from .session_batch3 import _dispatches
 
 SW_BODY_SOLID = 0
 

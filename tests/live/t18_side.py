@@ -1,8 +1,8 @@
 import json
 from sw_aero_mcp.session import AeroSession
-s = AeroSession()
-close_all = lambda: s.run_guarded(lambda: s._ensure().CloseAllDocuments(True))
-close_all()
+from own import guard
+s = guard(AeroSession())
+close_all = s.close_own
 for name, pts in (("U", [[0,20],[0,0],[30,0],[30,20]]), ("U_rev", [[30,20],[30,0],[0,0],[0,20]]),
                   ("L", [[0,0],[40,0],[40,25]]), ("Z", [[0,0],[20,0],[20,15],[40,15]]), ("V", [[0,0],[20,0],[35,15]])):
     s.run_guarded(s.new_part)

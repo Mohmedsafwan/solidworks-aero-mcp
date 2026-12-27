@@ -1,7 +1,8 @@
 """Live test of every mate type. Needs SolidWorks running; files go to %TEMP%/sw_aero_test/mates."""
 import math, os, sys, tempfile, time
 from sw_aero_mcp.session import AeroSession
-s = AeroSession(); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "mates", time.strftime("%H%M%S")); os.makedirs(D)
+from own import guard
+s = guard(AeroSession()); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "mates", time.strftime("%H%M%S")); os.makedirs(D)
 results = {}
 def run(fn, *a, quiet=False, **k):
     try: r = s.run_guarded(fn, *a, **k)

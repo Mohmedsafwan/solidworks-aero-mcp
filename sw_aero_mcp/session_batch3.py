@@ -19,11 +19,6 @@ SW_DOC_PART, SW_DOC_ASSEMBLY, SW_DOC_DRAWING = 1, 2, 3
 SW_BODY_SOLID = 0
 SWBODYINTERSECT = 15901
 SW_SAVE_SILENT, SW_SAVE_CURRENT = 1, 0
-GTOL_SYMBOLS = {"position": "<IGTOL-POSI>", "flatness": "<IGTOL-FLAT>", "perpendicularity": "<IGTOL-PERP>",
-                "parallelism": "<IGTOL-PARL>", "concentricity": "<IGTOL-CONC>", "circularity": "<IGTOL-CIRC>",
-                "cylindricity": "<IGTOL-CYL>", "straightness": "<IGTOL-STRA>", "angularity": "<IGTOL-ANGL>",
-                "profile_surface": "<IGTOL-SPRO>", "profile_line": "<IGTOL-LPRO>", "runout": "<IGTOL-CRUN>",
-                "total_runout": "<IGTOL-TRUN>", "symmetry": "<IGTOL-SYMM>"}
 
 
 def _dispatches(objs):
@@ -359,7 +354,7 @@ class Batch3:
             self._model = previous
         return {"ok": True, "profile": path, "kind": kind, "size_mm": size_mm}
 
-    def add_structural_member(self, sketch: str, profile: str, name: str | None = None) -> dict:
+    def add_structural_member(self, sketch: str, profile: str, name: str | None = None, size: str | None = None) -> dict:
         """Weldment members along every segment of a sketch (2D or 3D, e.g. from
         add_3d_sketch polylines): profile is a .sldlfp path (make_weldment_profile).
         Corners are trimmed by SolidWorks' default end treatment."""
@@ -367,6 +362,9 @@ class Batch3:
         self._require_part()
         if not os.path.isfile(profile):
             raise SolidWorksError(f"No profile file {profile}: make one with make_weldment_profile.")
+        sizes = [str(c) for c in self._sw.GetConfigurationNames(os.path.abspath(profile)) or ()]
+        if len(sizes) > 1 and size not in sizes:
+            raise SolidWorksError(f"size is one of {', '.join(sizes[:80])}{' ...' if len(sizes) > 80 else ''}.")
         feat = self._history_feature(sketch)
         sk = binding.wrap(feat.GetSpecificFeature2(), self._mod.ISketch)
         segs = [s for s in (sk.GetSketchSegments() or ())
@@ -381,7 +379,7 @@ class Batch3:
         group.ApplyCornerTreatment = True
         group.CornerTreatmentType = 1  # end miter
         before = self._feature_names()
-        res = fm.InsertStructuralWeldment5(profile, 1, True, _dispatches([group]), "")  # a config name fails
+        res = fm.InsertStructuralWeldment5(profile, 1, True, _dispatches([group]), size if len(sizes) > 1 else "")
         model.ClearSelection2(True)
         feat = binding.wrap(res, self._mod.IFeature) if res is not None else self._take_new(before, "structural member", None)
         r = self._finish_feature(feat, name or "Member")
@@ -529,44 +527,6 @@ class Batch3:
         if not ok or not after.IsCropped():
             raise SolidWorksError("SolidWorks could not crop the view.")
         return {"ok": True, "view": self._view_entry(after)}
-
-    def add_datum(self, label: str, view: str | None = None, model_point_mm: list | None = None,
-                  at_mm: list | None = None, x_mm: float | None = None, y_mm: float | None = None) -> dict:
-        """A datum feature symbol (A, B, C...) on an edge; (x, y) moves the symbol."""
-        model, _ = self._drawing()
-        ex, ey = self._pick_xy(at_mm, view, model_point_mm)
-        model.ClearSelection2(True)
-        self._select_on_sheet(ex, ey)
-        tag = binding.wrap(model.InsertDatumTag2(), self._mod.IDatumTag)
-        model.ClearSelection2(True)
-        if tag is None:
-            raise SolidWorksError("SolidWorks could not insert the datum symbol.")
-        tag.SetLabel(label)
-        if x_mm is not None and y_mm is not None:
-            binding.wrap(tag.GetAnnotation(), self._mod.IAnnotation).SetPosition2(mm_to_m(x_mm), mm_to_m(y_mm), 0)
-        return {"ok": True, "datum": label, "edge_at_mm": [round(ex, 2), round(ey, 2)]}
-
-    def add_gtol(self, characteristic: str, tolerance_mm: float, x_mm: float, y_mm: float,
-                 datums: list | None = None, diameter: bool = False, view: str | None = None,
-                 model_point_mm: list | None = None, at_mm: list | None = None) -> dict:
-        """A geometric tolerance frame (position, flatness, perpendicularity, ...)
-        with up to 3 datums, placed at (x, y) sheet mm, with a leader to an edge if one is given."""
-        model, _ = self._drawing()
-        if characteristic not in GTOL_SYMBOLS:
-            raise SolidWorksError(f"characteristic must be one of {', '.join(GTOL_SYMBOLS)}.")
-        model.ClearSelection2(True)
-        if model_point_mm is not None or at_mm is not None:
-            self._select_on_sheet(*self._pick_xy(at_mm, view, model_point_mm))
-        g = binding.wrap(model.InsertGtol(), self._mod.IGtol)
-        model.ClearSelection2(True)
-        if g is None:
-            raise SolidWorksError("SolidWorks could not insert the tolerance frame.")
-        d = (list(datums or []) + ["", "", ""])[:3]
-        g.SetFrameSymbols2(1, GTOL_SYMBOLS[characteristic], diameter, "", False, "", "", "", "")
-        g.SetFrameValues2(1, f"{tolerance_mm:g}", "", *d)
-        binding.wrap(g.GetAnnotation(), self._mod.IAnnotation).SetPosition2(mm_to_m(x_mm), mm_to_m(y_mm), 0)
-        model.GraphicsRedraw2()
-        return {"ok": True, "gtol": characteristic, "tolerance_mm": tolerance_mm, "datums": [x for x in d if x]}
 
     def add_surface_finish(self, roughness: str, view: str | None = None, model_point_mm: list | None = None,
                            at_mm: list | None = None, machining_required: bool = True) -> dict:
