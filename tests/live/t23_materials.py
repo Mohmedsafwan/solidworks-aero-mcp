@@ -3,9 +3,10 @@ import os, sys, tempfile, time
 from sw_aero_mcp import materials_db as db
 from sw_aero_mcp import session_materials as sm
 from sw_aero_mcp.session import AeroSession
+from own import guard
 D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "mat", time.strftime("%H%M%S")); os.makedirs(D)
 sm.OWN_DATABASE = os.path.join(D, "db", "test materials.sldmat")  # leave the real database alone
-s = AeroSession(); results = {}
+s = guard(AeroSession()); results = {}
 def run(fn, *a, quiet=False, **k):
     try: r = s.run_guarded(fn, *a, **k)
     except Exception as e: r = {"ok": False, "error": f"{type(e).__name__}: {e}"}

@@ -1,6 +1,7 @@
 import json, sys
 from sw_aero_mcp.session import AeroSession
-s = AeroSession()
+from own import guard
+s = guard(AeroSession())
 def run(fn, *a, **k):
     try:
         r = s.run_guarded(fn, *a, **k)

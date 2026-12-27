@@ -59,9 +59,29 @@ from .session_batch4 import Batch4  # noqa: E402
 from .session_mates import MateTools  # noqa: E402
 from .session_surfaces import SurfaceTools  # noqa: E402
 from .session_materials import MaterialTools  # noqa: E402
+from .session_shapes import ShapeTools  # noqa: E402
+from .session_sheets import SheetTools  # noqa: E402
+from .session_forms import FormTools  # noqa: E402
+from .session_inspect import InspectTools  # noqa: E402
+from .session_views import ViewTools  # noqa: E402
+from .session_gdt import GdtTools  # noqa: E402
+from .session_gears import GearTools  # noqa: E402
+from .session_sketches import SketchTools  # noqa: E402
+from .session_fabrication import FabricationTools  # noqa: E402
+from .session_solids import SolidTools  # noqa: E402
+from .session_assembly import AssemblyTools  # noqa: E402
+from .session_paper import PaperTools  # noqa: E402
+from .session_checks import CheckTools  # noqa: E402
+from .session_library import LibraryTools  # noqa: E402
+from .session_show import ShowTools  # noqa: E402
+from .session_automation import AutomationTools  # noqa: E402
+from .session_strength import StrengthTools  # noqa: E402
 
 
-class AeroSession(MaterialTools, SurfaceTools, MateTools, Batch4, Batch3, MoreTools, SolidWorksSession):
+class AeroSession(StrengthTools, AutomationTools, ShowTools, LibraryTools, CheckTools, PaperTools, AssemblyTools,
+                  SolidTools, FabricationTools, SketchTools,
+                  GearTools, GdtTools, ViewTools, InspectTools, FormTools, SheetTools, ShapeTools, MaterialTools, SurfaceTools, MateTools, Batch4, Batch3, MoreTools,
+                  SolidWorksSession):
 
     # --- follow SolidWorks' active document ----------------------------------
 
@@ -225,6 +245,16 @@ class AeroSession(MaterialTools, SurfaceTools, MateTools, Batch4, Batch3, MoreTo
                 raise SolidWorksError(f"Could not select the sketch '{sketch}'.")
 
     def _loft(self, sections: list, surface: bool, guides: list | None, name: str):
+        """The loft; once more from a slanted view when it fails, because a point is picked through the screen and
+        sections one behind the other can then be matched wrongly."""
+        try:
+            return self._loft_once(sections, surface, guides)
+        except SolidWorksError:
+            with self._kept_view():
+                self._model.ShowNamedView2("*Trimetric", -1)
+                return self._loft_once(sections, surface, guides)
+
+    def _loft_once(self, sections: list, surface: bool, guides: list | None):
         model = self._require_model()
         model.ClearSelection2(True)
         self._select_sections(sections, 1)
@@ -718,7 +748,7 @@ class AeroSession(MaterialTools, SurfaceTools, MateTools, Batch4, Batch3, MoreTo
         model, dwg = self._drawing()
         sheet = binding.wrap(dwg.GetCurrentSheet(), self._mod.ISheet)
         w, h = self._sheet_size(dwg)
-        return {"ok": True, "drawing": model.GetTitle(), "sheet": sheet.GetName(),
+        return {"ok": True, "drawing": model.GetTitle(), "sheet": sheet.GetName(), "sheets": list(dwg.GetSheetNames() or ()),
                 "sheet_size_mm": [round(m_to_mm(w), 1), round(m_to_mm(h), 1)],
                 "views": [self._view_entry(v) for v in self._views(dwg)]}
 
@@ -915,6 +945,10 @@ class AeroSession(MaterialTools, SurfaceTools, MateTools, Batch4, Batch3, MoreTo
                     for p in properties:
                         if p in names and not entry.get(p):
                             entry[p] = mgr.Get6(p, False)[2]
+                if "Material" in properties and not entry.get("Material") and int(doc.GetType()) == SW_DOC_PART:
+                    # no such property in the file: the material the part really has
+                    part = binding.wrap(doc, self._mod.IPartDoc)
+                    entry["Material"] = self._first(part.GetMaterialPropertyName2(cfg))
                 try:
                     mp = binding.wrap(ext.CreateMassProperty(), self._mod.IMassProperty)
                     mp.UseSystemUnits = True

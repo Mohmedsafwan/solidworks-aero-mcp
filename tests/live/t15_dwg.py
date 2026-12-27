@@ -1,6 +1,7 @@
 import json, os, glob, tempfile, time
 from sw_aero_mcp.session import AeroSession
-s = AeroSession(); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "b4", time.strftime("%H%M%S")); os.makedirs(D)
+from own import guard
+s = guard(AeroSession()); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "b4", time.strftime("%H%M%S")); os.makedirs(D)
 def run(fn, *a, **k):
     try: r = s.run_guarded(fn, *a, **k)
     except Exception as e: r = {"ok": False, "error": f"{type(e).__name__}: {e}"}

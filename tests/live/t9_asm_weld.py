@@ -1,7 +1,8 @@
 import json, os, tempfile
-from sw_aero_mcp.paths import PROFILE_DIR
 from sw_aero_mcp.session import AeroSession
-s = AeroSession(); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "b3"); os.makedirs(D, exist_ok=True)
+from sw_aero_mcp.paths import PROFILE_DIR
+from own import guard
+s = guard(AeroSession()); D = os.path.join(tempfile.gettempdir(), "sw_aero_test", "b3"); os.makedirs(D, exist_ok=True)
 def run(fn, *a, **k):
     try: r = s.run_guarded(fn, *a, **k)
     except Exception as e: r = {"ok": False, "error": f"{type(e).__name__}: {e}"}

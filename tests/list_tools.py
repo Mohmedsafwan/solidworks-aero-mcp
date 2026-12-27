@@ -14,7 +14,7 @@ async def main() -> int:
         tools = (await session.list_tools()).tools
         info = await session.call_tool("airfoil_info", {"airfoil": "2412", "chord_mm": 200})
     print(len(tools), "tools; airfoil_info", "failed" if info.isError else "works")
-    return 0 if len(tools) >= 208 else 1
+    return 0 if len(tools) >= 453 else 1
 
 
 if __name__ == "__main__":

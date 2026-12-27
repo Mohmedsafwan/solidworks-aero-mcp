@@ -14,7 +14,7 @@ from .paths import MATERIALS_FILE as OWN_DATABASE
 
 SW_DOC_PART, SW_DOC_ASSEMBLY = 1, 2
 SW_FILE_LOCATIONS_MATERIALS = 28
-SW_ALL_DISPLAY_STATES = 2
+SW_THIS_DISPLAY_STATE, SW_ALL_DISPLAY_STATES = 1, 2
 SW_ALL_CONFIGURATIONS = 2
 SW_TWO_COLOURS = 2
 # swBodyMaterialApplicationError_e
@@ -374,6 +374,12 @@ class MaterialTools:
                   target.GetMaterialPropertyValues2(SW_ALL_CONFIGURATIONS, None))
         return [float(v) for v in values] if values and values[0] >= 0 else None
 
+    def _look_below(self, target) -> list | None:
+        """The colour values an entity shows: its own, else those of its part."""
+        below = target.GetModelDoc2() if type(target).__name__ == "IComponent2" else self._model
+        below = binding.wrap(below, self._mod.IModelDoc2)
+        return self._look_values(target) or (self._look_values(below) if below is not None else None)
+
     def _set_look_values(self, target, values: list) -> None:
         kind, doubles = type(target).__name__, self._doubles(values)
         if kind == "IModelDoc2":
@@ -385,15 +391,22 @@ class MaterialTools:
 
     def apply_appearance(self, appearance: str | None = None, rgb: list | None = None, faces_mm: list | None = None,
                          bodies: list | None = None, features: list | None = None, components: list | None = None,
-                         transparency: float | None = None) -> dict:
+                         transparency: float | None = None, this_display_state: bool = False) -> dict:
         """Colour or finish faces, bodies, features, components or the whole part; mass is not touched.
-        A colour with a finish tints it."""
+        A colour with a finish tints it. this_display_state leaves the other display states as they are."""
         if appearance is None and rgb is None and transparency is None:
             raise SolidWorksError("Give an appearance name, an rgb colour or a transparency.")
         self._appearance_values(self._DEFAULT_APPEARANCE, rgb, transparency)  # refuses values out of range
         rgb = None if rgb is None else [round(c) for c in rgb]
         path = self._appearance_file(appearance) if appearance else None
         targets, labels = self._appearance_targets(faces_mm, bodies, features, components)
+        if this_display_state and not path:  # colour values go to every display state, an appearance need not
+            path = self._appearance_file("color")
+            if rgb is None:
+                looks = {tuple(round(255 * v) for v in (self._look_below(t) or self._DEFAULT_APPEARANCE)[:3]) for t in targets}
+                if len(looks) > 1:
+                    raise SolidWorksError("These have different colours now: give rgb too, or change them one at a time.")
+                rgb = list(looks.pop())
         ext = binding.wrap(self._model.Extension, self._mod.IModelDocExtension)
         if path:
             look = binding.wrap(ext.CreateRenderMaterial(path), self._mod.IRenderMaterial)
@@ -407,7 +420,8 @@ class MaterialTools:
             for target, label in zip(targets, labels):
                 if not look.AddEntity(target._oleobj_):
                     raise SolidWorksError(f"SolidWorks could not put an appearance on {label}.")
-            if not self._first_of(ext.AddDisplayStateSpecificRenderMaterial(look, SW_ALL_DISPLAY_STATES, None)):
+            if not self._first_of(ext.AddDisplayStateSpecificRenderMaterial(
+                    look, SW_THIS_DISPLAY_STATE if this_display_state else SW_ALL_DISPLAY_STATES, None)):
                 raise SolidWorksError("SolidWorks did not take the appearance.")
             name = os.path.splitext(os.path.basename(path))[0]
             if not any(a["appearance"].lower() == name.lower() and (rgb is None or a["rgb"] == list(rgb))
@@ -416,10 +430,7 @@ class MaterialTools:
                 raise SolidWorksError(f"The appearance '{name}' did not stay on as asked.")
         else:  # a plain colour; on a body or face these values would replace a finish
             for target, label in zip(targets, labels):
-                below = target.GetModelDoc2() if type(target).__name__ == "IComponent2" else self._model
-                below = binding.wrap(below, self._mod.IModelDoc2)
-                current = (self._look_values(target) or (below is not None and self._look_values(below))
-                           or self._DEFAULT_APPEARANCE)
+                current = self._look_below(target) or self._DEFAULT_APPEARANCE
                 values = self._appearance_values(current, rgb, transparency)
                 self._set_look_values(target, values)
                 stored = self._look_values(target)
@@ -429,6 +440,7 @@ class MaterialTools:
         return {"ok": True, "on": labels, **({"appearance": os.path.splitext(os.path.basename(path))[0]} if path else {}),
                 **({"rgb": rgb} if rgb is not None else {}),
                 **({"transparency": transparency} if transparency is not None else {}),
+                **({"display_state": self.display_state()["current"]} if this_display_state else {}),
                 "applied": self.list_applied_appearances()["applied"]}
 
     @staticmethod
