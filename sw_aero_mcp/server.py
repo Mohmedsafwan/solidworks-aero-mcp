@@ -164,9 +164,14 @@ async def add_wing(root_airfoil: str, root_chord_mm: float, semi_span_mm: float,
                    sweep_le_deg: float = 0.0, dihedral_deg: float = 0.0, root_twist_deg: float = 0.0,
                    tip_twist_deg: float = 0.0, n_points: int = 60, surface: bool = False,
                    name: str = "Wing") -> dict:
-    """A wing panel in the active part: root section on Front (z=0), tip at z=semi_span_mm, moved by the
-    leading-edge sweep and dihedral, twisted nose-up (negative tip twist = washout). Returns mass
-    properties, planform (one-side area, taper ratio, MAC) and expected_volume_mm3 for checking."""
+    """Loft one tapered, swept, twisted wing panel in the active part: root section on Front (z=0), tip at z=semi_span_mm,
+    chord along +X, thickness +Y. For a sketch only use add_airfoil_sketch, for more than two sections loft_sections.
+    root_airfoil, tip_airfoil: NACA code ('2412', '23012') or .dat path. root_chord_mm, tip_chord_mm: chords; tip values
+    left out are the root's. sweep_le_deg: leading-edge sweep; dihedral_deg: tip up. root_twist_deg, tip_twist_deg:
+    nose-up about the quarter chord, so a negative tip is washout. n_points: points per section. surface=True gives an
+    open skin instead of a solid. name: the loft's; the sketches become name_root and name_tip.
+    Returns planform (one-side area, taper ratio, MAC, tip offset) and, for a solid, mass properties and
+    expected_volume_mm3 to check the volume against."""
     return await _call("add_wing", root_airfoil, root_chord_mm, semi_span_mm, tip_airfoil, tip_chord_mm,
                        sweep_le_deg, dihedral_deg, root_twist_deg, tip_twist_deg, n_points, surface, name)
 
@@ -216,19 +221,25 @@ async def list_configurations() -> dict:
 
 @mcp.tool()
 async def add_configuration(name: str, description: str = "") -> dict:
-    """Add a configuration (copy of the active one) and activate it."""
+    """Add a configuration to the active part or assembly as a copy of the active one, and switch to it. name must be
+    new; description is a free comment. Then make it differ with set_dimension_in_configurations or
+    suppress_in_configurations; make_variants does a whole table at once. Returns all configurations."""
     return await _call("add_configuration", name, description)
 
 
 @mcp.tool()
 async def activate_configuration(name: str) -> dict:
-    """Activate a configuration; returns the part's mass properties in it."""
+    """Switch the active part or assembly to another of its configurations and rebuild it. name: as in
+    list_configurations; an unknown name is refused. Later edits and measurements then apply to that configuration.
+    Returns the active name and, for a part, its mass properties in it. add_configuration makes a new one."""
     return await _call("activate_configuration", name)
 
 
 @mcp.tool()
 async def delete_configuration(name: str) -> dict:
-    """Delete a configuration that is not active."""
+    """Delete one configuration of the active part or assembly, with the dimensions and suppressions stored in it.
+    name: as in list_configurations. The active one is refused: activate_configuration another first. Returns the
+    configurations that are left."""
     return await _call("delete_configuration", name)
 
 
@@ -263,13 +274,18 @@ async def get_custom_properties(configuration: str = "") -> dict:
 
 @mcp.tool()
 async def set_custom_properties(properties: dict[str, str], configuration: str = "") -> dict:
-    """Set text custom properties, e.g. {"PartNo": "WG-001", "Description": "Wing panel"}."""
+    """Write text custom properties of the active part or assembly, for title blocks and BOMs. properties:
+    {"PartNo": "WG-001", "Description": "Wing panel"}; an existing name gets the new value, others stay. configuration:
+    write to that configuration, empty for the file itself. Returns all properties there, with resolved values. On
+    disk only after save_part or save_assembly."""
     return await _call("set_custom_properties", properties, configuration)
 
 
 @mcp.tool()
 async def delete_custom_property(name: str, configuration: str = "") -> dict:
-    """Delete one custom property."""
+    """Delete one custom property of the active part or assembly. name: as in get_custom_properties; an unknown name is
+    refused. configuration: the configuration that holds it, empty for the file's own properties. Returns the
+    properties that are left. To change a value, use set_custom_properties instead."""
     return await _call("delete_custom_property", name, configuration)
 
 
@@ -286,7 +302,9 @@ async def new_drawing(model_path: str, sheet: str = "A3", iso_view: bool = True,
 
 @mcp.tool()
 async def open_drawing(path: str) -> dict:
-    """Open a .slddrw and list its views."""
+    """Open an existing drawing file in SolidWorks and make it the active document, so the drawing tools work on it.
+    path: full path of the .slddrw. Returns the current sheet and its size, all sheet names, and each view with its name,
+    outline (sheet mm), scale and model. new_drawing starts a new one; save_drawing and close_drawing end the work."""
     return await _call("open_drawing", path)
 
 
@@ -298,37 +316,50 @@ async def list_drawing_views() -> dict:
 
 @mcp.tool()
 async def insert_model_items(types: list[str] | None = None, view: str | None = None) -> dict:
-    """Insert model annotations into the drawing: dimensions, hole_callouts, notes, gtol, datums,
-    surface_finish, weld_symbols, cosmetic_threads. One view by name, or all views."""
+    """Bring annotations that already exist in the part or assembly into the active drawing. types: any of dimensions
+    (default), hole_callouts, notes, gtol, datums, surface_finish, weld_symbols, cosmetic_threads. view: only that view
+    (list_drawing_views); left out, all views. Returns how many were inserted; 0 means there was nothing left to bring in.
+    arrange_dimensions tidies them, add_drawing_dimension adds one the model lacks."""
     return await _call("insert_model_items", types, view)
 
 
 @mcp.tool()
 async def add_note(text: str, x_mm: float, y_mm: float, height_mm: float | None = None) -> dict:
-    """A note on the sheet at (x, y) mm from its lower-left corner."""
+    """Write a free text note, without a leader, on the current sheet of the active drawing. text: the note; x_mm, y_mm:
+    its place, measured from the sheet's lower-left corner; height_mm: letter height (default: the drawing's own text
+    size). Returns the note's name. For a note that points at an edge use add_leader_note, for the title block
+    fill_title_block."""
     return await _call("add_note", text, x_mm, y_mm, height_mm)
 
 
 @mcp.tool()
 async def add_section_view(view: str | None = None, direction: str = "horizontal", offset_mm: float = 0.0,
                            label: str = "A", x_mm: float | None = None, y_mm: float | None = None) -> dict:
-    """Section view through a drawing view (default: the first) along a horizontal or vertical line offset
-    from its centre (sheet mm), placed at (x, y) or beside it."""
+    """Cut a drawing view by a straight line and add the section view it gives. view: the parent, from list_drawing_views
+    (default: the first). direction: 'horizontal' or 'vertical' cutting line; offset_mm: its distance up or right of the
+    view's centre, in sheet mm. label: its letter. x_mm and y_mm together: where the section goes on the sheet (default:
+    below the parent, or right of it for a vertical cut). Returns the new view's name, outline and scale. For a local
+    cut inside the same view: add_broken_out_section."""
     return await _call("add_section_view", view, direction, offset_mm, label, x_mm, y_mm)
 
 
 @mcp.tool()
 async def add_detail_view(center_mm: list[float], radius_mm: float, view: str | None = None, scale: float = 2.0,
                           label: str = "B", x_mm: float | None = None, y_mm: float | None = None) -> dict:
-    """Detail view of a circle (centre in sheet mm, as list_drawing_views outlines) of a view, at scale x."""
+    """Add an enlarged detail view of a circular area of a view in the active drawing. center_mm: [x, y] of the circle on
+    the sheet, within the view's outline in list_drawing_views; radius_mm: its radius on the sheet. view: the parent
+    (default: the first). scale: the new view's own scale, 2.0 is 2:1. label: its letter. x_mm, y_mm: where it goes on
+    the sheet (default: right of the parent). Returns the new view's name, outline and scale."""
     return await _call("add_detail_view", view, center_mm, radius_mm, scale, label, x_mm, y_mm)
 
 
 @mcp.tool()
 async def add_bom_table(view: str | None = None, bom_type: str = "parts_only", template: str | None = None,
                         x_mm: float | None = None, y_mm: float | None = None, balloons: bool = True) -> dict:
-    """BOM table for an assembly drawing view (bom_type parts_only, top_level or indented), with balloons.
-    Returns the table's rows."""
+    """Insert a bill of materials table in the active drawing for a view of an assembly. view: name from
+    list_drawing_views (default: the first). bom_type: parts_only, top_level or indented. x_mm, y_mm: its top-left corner
+    on the sheet (default: 10 mm inside the sheet's top-left). template: a .sldbomtbt path (default: SolidWorks'
+    standard). balloons=True also numbers the parts in that view. Returns the rows as text. export_bom writes a file."""
     return await _call("add_bom_table", view, bom_type, template, x_mm, y_mm, balloons)
 
 
@@ -385,7 +416,11 @@ async def add_base_flange(points_mm: list[list[float]], thickness_mm: float, ben
 @mcp.tool()
 async def add_hem(edge: str, hem_type: str = "closed", length_mm: float = 5.0, gap_mm: float = 0.0,
                   inside: bool = True, name: str = "Hem") -> dict:
-    """Fold a sheet-metal edge (list_edges index, '#7') back: open, closed, teardrop, rolled or double."""
+    """Fold an edge of the sheet-metal part back on itself, for a safe or stiff edge. edge: list_edges index ('#7').
+    hem_type: closed, open, teardrop, rolled or double. length_mm: length folded over. gap_mm: opening of an open hem, also
+    used as the bend radius of the rounded types (at least 0.1). inside=True keeps the bend within the present outline,
+    False adds it outside. name: the feature's name. Returns mass properties and the sheet-metal data. A flange that
+    stands up is add_edge_flange."""
     return await _call("add_hem", edge, hem_type, length_mm, gap_mm, inside, name)
 
 
@@ -405,7 +440,10 @@ async def flat_blank_length(points_mm: list[list[float]], thickness_mm: float, b
 @mcp.tool()
 async def add_extruded_surface(sketch: str, depth_mm: float, both_directions: bool = False,
                                name: str = "SurfaceExtrude") -> dict:
-    """Extrude an open or closed sketch into a surface."""
+    """Extrude an open or closed sketch of the active part, square to its plane, into a surface without thickness. sketch:
+    its name. depth_mm: length of the extrusion; both_directions=True goes that far to each side. name: the feature's
+    name. The ends stay open: add_planar_surface closes them, thicken_surface makes a solid. Returns the surface bodies
+    with their areas. For a solid use extrude_sketch."""
     return await _call("add_extruded_surface", sketch, depth_mm, both_directions, name)
 
 
@@ -419,7 +457,10 @@ async def add_revolved_surface(points_mm: list[list[float]], angle_deg: float = 
 
 @mcp.tool()
 async def add_swept_surface(profile_sketch: str, path_sketch: str, name: str = "SurfaceSweep") -> dict:
-    """Sweep a profile sketch along a path sketch (2D or 3D) into a surface."""
+    """Sweep a profile sketch along a path sketch in the active part into a surface without thickness. profile_sketch: name
+    of an open or closed 2D sketch; path_sketch: name of a 2D or 3D sketch, which should start on the profile's plane.
+    name: the feature's name. Fails when the profile would cross itself in a tight bend. Returns the surface bodies with
+    their areas. For a solid use add_sweep, between several sections loft_sections."""
     return await _call("add_swept_surface", profile_sketch, path_sketch, name)
 
 
@@ -432,14 +473,20 @@ async def add_fill_surface(body: str | None = None, name: str = "FillSurface") -
 @mcp.tool()
 async def extend_surface(distance_mm: float, body: str | None = None, linear: bool = False,
                          name: str = "SurfaceExtend") -> dict:
-    """Extend all open edges of a surface body by distance_mm (same curvature, or linear)."""
+    """Lengthen a surface body of the active part at all its open edges, for instance to reach past a trim or a solid.
+    distance_mm: how far. body: name from list_surface_bodies (default: the last one there). linear=False continues the curvature,
+    True goes on straight. name: the feature's name. Refused for a closed body without open edges. Returns the surface
+    bodies with their new areas. trim_surface does the opposite."""
     return await _call("extend_surface", distance_mm, body, linear, name)
 
 
 @mcp.tool()
 async def delete_face(faces: list[str], option: str = "delete", surface_body: str | None = None,
                       name: str = "DeleteFace") -> dict:
-    """Delete faces (list_faces indices): 'delete' (leaves an open surface), 'patch' or 'fill'."""
+    """Remove faces from a body of the active part. faces: list_faces indices (['#5']). option: 'delete' leaves a hole and
+    turns a solid into an open surface; 'patch' extends the neighbours until they close it, good for removing fillets,
+    holes and bosses; 'fill' closes it with one new face. surface_body: the surface body the indices belong to (default:
+    the solid). name: the feature's name; delete_feature takes it back. Returns the bodies that result."""
     return await _call("delete_face", faces, option, surface_body, name)
 
 
@@ -452,14 +499,19 @@ async def add_axis(point_a_mm: list[float] | None = None, point_b_mm: list[float
 
 @mcp.tool()
 async def add_reference_point(point_mm: list[float], name: str = "Point") -> dict:
-    """A reference point at model coordinates (a CG target, a hard point, a fitting location)."""
+    """Add a named reference point to the active part at model coordinates, such as a CG target, hard point or fitting
+    location; no geometry changes. point_mm: [x, y, z]. name: the point's name; a helper 3D sketch 'name_Sketch' holds it
+    in place. The point does not follow the part when that changes. Returns both names. The actual centre of mass is
+    add_center_of_mass."""
     return await _call("add_reference_point", point_mm, name)
 
 
 @mcp.tool()
 async def add_coordinate_system(origin_mm: list[float], x_dir: list[float] = (1, 0, 0),
                                 y_dir: list[float] = (0, 1, 0), name: str = "CoordSys") -> dict:
-    """A coordinate system at origin_mm with X and Y along the given directions (aircraft axes, export)."""
+    """Add a named coordinate system to the active part, such as aircraft axes for mass properties or export. origin_mm:
+    [x, y, z]. x_dir, y_dir: direction vectors in model axes, any length, square to each other; Z follows by the right-hand
+    rule. name: its name; a helper 3D sketch 'name_Sketch' holds it in place. The model itself does not move."""
     return await _call("add_coordinate_system", origin_mm, list(x_dir), list(y_dir), name)
 
 
@@ -468,7 +520,12 @@ async def add_helix(diameter_mm: float, pitch_mm: float, revolutions: float, pla
                     offset_mm: float = 0.0, center_mm: list[float] = (0, 0), clockwise: bool = False,
                     taper_deg: float = 0.0, spiral: bool = False, start_angle_deg: float = 0.0,
                     name: str = "Helix") -> dict:
-    """A helix (springs, coils, sweep path) or flat spiral, from a circle on a plane. Returns its length."""
+    """Add a helix or a flat spiral to the active part, as a path for add_sweep (springs, coils, threads). It starts from a
+    circle of diameter_mm at center_mm ([x, y] in the sketch plane) on plane ('front', 'top', 'right' or a name), moved
+    offset_mm along its normal. pitch_mm: advance per turn; revolutions: number of turns. clockwise: the hand.
+    start_angle_deg: where on the circle it starts. taper_deg: narrows it as it rises. spiral=True: flat, pitch_mm is the
+    spacing of the turns. name: the feature's name. Returns height_mm and length_mm, true for a plain helix only, not
+    with taper or spiral. For a changing pitch use add_variable_helix."""
     return await _call("add_helix", diameter_mm, pitch_mm, revolutions, plane, offset_mm, list(center_mm),
                        clockwise, taper_deg, spiral, start_angle_deg, name)
 
@@ -493,8 +550,10 @@ async def bending_check(sketch: str, semi_span_mm: float, load_n: float, distrib
 
 @mcp.tool()
 async def draft_analysis(pull_direction: str = "+z", min_draft_deg: float = 1.0) -> dict:
-    """Mould draft check of the solid against a pull direction: faces that are vertical, under-drafted or
-    negative (undercut-facing)."""
+    """Check, without changing it, whether the solid of the active part can leave a mould. pull_direction: the way the mould
+    opens, '+z', '-x'...; min_draft_deg: the least draft wanted. Each face counts as positive, insufficient (below the
+    minimum), vertical (none) or negative (faces away from the pull). Returns the counts and every face that is not
+    positive, with its list_faces index, draft and area. add_draft fixes them; check_undercuts finds blocked regions."""
     return await _call("draft_analysis", pull_direction, min_draft_deg)
 
 
@@ -574,7 +633,11 @@ async def add_structural_member(sketch: str, profile: str, name: str | None = No
 
 @mcp.tool()
 async def add_end_caps(thickness_mm: float, inset_mm: float = 0.0, name: str = "EndCaps") -> dict:
-    """Cap every open tube end of the weldment with a plate of this thickness."""
+    """Close the open tube ends of the weldment in the active part with plates, all in one feature; mitred ends that touch
+    another member are left alone. Do it before drilling: a flat face with a hole in it also counts as a tube end.
+    thickness_mm: plate thickness. inset_mm: how far the plate's edge lies inside the
+    tube's outer faces (0: half the wall thickness). name: the feature's name. Returns ends_capped and the new mass
+    properties; refused when no end is open. Members come from add_structural_member."""
     return await _call("add_end_caps", thickness_mm, inset_mm, name)
 
 
@@ -598,21 +661,29 @@ async def add_auxiliary_view(x_mm: float, y_mm: float, view: str | None = None,
 
 @mcp.tool()
 async def crop_view(view: str, corner1_mm: list[float], corner2_mm: list[float], in_model: bool = True) -> dict:
-    """Crop a drawing view to a rectangle; corners are part points in mm (default) or sheet mm (in_model=False)."""
+    """Trim a view of the active drawing to a rectangle, so only that region shows; the model and scale stay as they are.
+    view: name from list_drawing_views. corner1_mm, corner2_mm: opposite corners as part points [x, y, z] in mm, or as
+    [x, y] on the sheet with in_model=False. Returns the view with its new outline. To enlarge a region in a view of its
+    own use add_detail_view."""
     return await _call("crop_view", view, corner1_mm, corner2_mm, in_model)
 
 
 @mcp.tool()
 async def add_surface_finish(roughness: str, view: str | None = None, model_point_mm: list[float] | None = None,
                              at_mm: list[float] | None = None, machining_required: bool = True) -> dict:
-    """Surface finish symbol (e.g. 'Ra 1.6') on an edge."""
+    """Put a surface finish symbol on an edge in the active drawing. roughness: its text, such as 'Ra 1.6'. Pick the edge
+    by view + model_point_mm ([x, y, z] on it, part mm) or by at_mm ([x, y] on the sheet). machining_required: True for
+    the symbol that asks for material removal, False for the basic one."""
     return await _call("add_surface_finish", roughness, view, model_point_mm, at_mm, machining_required)
 
 
 @mcp.tool()
 async def add_hole_callout(x_mm: float, y_mm: float, view: str | None = None,
                            model_point_mm: list[float] | None = None, at_mm: list[float] | None = None) -> dict:
-    """Hole callout (diameter, depth/THRU) for the hole whose circular edge is picked, placed at (x, y) sheet mm."""
+    """Add a hole callout (diameter, depth or THRU, read from the model) to the active drawing. Pick the hole's circular
+    edge by view + model_point_mm ([x, y, z] on that circle, part mm) or by at_mm ([x, y] on the sheet). x_mm, y_mm:
+    where the text goes on the sheet, from its lower-left corner. Returns the callout text. For many holes:
+    add_hole_table."""
     return await _call("add_hole_callout", x_mm, y_mm, view, model_point_mm, at_mm)
 
 
@@ -655,8 +726,11 @@ async def area_distribution(axis: str = "x", stations: int = 21, start_mm: float
 async def add_gusset(face1_point_mm: list[float], face2_point_mm: list[float], leg1_mm: float, leg2_mm: float,
                      thickness_mm: float, triangle: bool = True, location: str = "center",
                      chamfer_mm: float = 0.0, name: str = "Gusset") -> dict:
-    """Weldment gusset between two planar faces of members meeting at a corner (points on each face, mm).
-    location start/center/end along the joint; triangle=False gives a clipped (polygon) gusset."""
+    """Weld a stiffening plate into the corner between two flat faces of weldment members in the active part.
+    face1_point_mm, face2_point_mm: [x, y, z] on each face, within 2 mm. leg1_mm, leg2_mm: length of the plate along each
+    face; thickness_mm: split evenly about its middle. triangle=False gives a five-sided plate, whose clipped corner is
+    chamfer_mm (default: a third of the shorter leg). location: start, center or end along the joint. name: the
+    feature's name. Returns the new mass properties. In sheet metal use add_sheet_gusset."""
     return await _call("add_gusset", face1_point_mm, face2_point_mm, leg1_mm, leg2_mm, thickness_mm, triangle,
                        location, chamfer_mm, name)
 
@@ -664,16 +738,21 @@ async def add_gusset(face1_point_mm: list[float], face2_point_mm: list[float], l
 @mcp.tool()
 async def add_break(view: str, orientation: str, from_mm: float, to_mm: float, gap_mm: float = 10.0,
                     style: str = "zigzag") -> dict:
-    """Broken view: hide the middle of a long view between two part coordinates (x for 'vertical' break
-    lines, y for 'horizontal'). Dimensions keep their true values. style straight/zigzag/curve/small_zigzag/jagged."""
+    """Shorten a long drawing view by hiding its middle between two break lines; dimensions keep their true values.
+    view: name from list_drawing_views. orientation: 'vertical' break lines hide from_mm..to_mm along the part's x,
+    'horizontal' ones along its y (part mm). gap_mm: space left between the lines. style: straight, zigzag, curve,
+    small_zigzag or jagged. Returns the view with its new outline."""
     return await _call("add_break", view, orientation, from_mm, to_mm, gap_mm, style)
 
 
 @mcp.tool()
 async def add_ordinate_dimensions(view: str, model_points_mm: list[list[float]], direction: str = "horizontal",
                                   at_mm: list[float] | None = None) -> dict:
-    """Ordinate (baseline) dimensions: first point (on an edge/vertex, part mm) is zero, the rest are measured
-    from it; points on hole edges dimension the hole centres. direction horizontal (x) or vertical (y)."""
+    """Add ordinate (baseline) dimensions to a view of the active drawing: all measured from one zero, good for rows of
+    holes. view: name from list_drawing_views. model_points_mm: [x, y, z] points on edges or corners (part mm); the
+    first is the zero, a point on a hole's edge means its centre. direction: 'horizontal' measures along the sheet's x,
+    'vertical' along its y. at_mm: [x, y] of the row on the sheet (default: just below or left of the view). Returns
+    how many were added. Single dimensions: add_drawing_dimension."""
     return await _call("add_ordinate_dimensions", view, model_points_mm, direction, at_mm)
 
 
@@ -693,7 +772,10 @@ async def fill_title_block(values: dict) -> dict:
 
 @mcp.tool()
 async def atmosphere(altitude_m: float = 0.0, delta_t_k: float = 0.0) -> dict:
-    """ISA standard atmosphere (to 20 km): temperature, pressure, density, speed of sound, viscosity."""
+    """Compute the ISA standard atmosphere at an altitude; needs no document. altitude_m: -500 to 20000, beyond that an
+    error. delta_t_k: how much warmer than standard the air is in kelvin (15 for a hot day), at the same pressure.
+    Returns temperature (K, C), pressure (Pa), density (kg/m3), speed of sound (m/s), dynamic (Pa s) and kinematic
+    viscosity (m2/s). flight_performance does a whole aircraft, in standard air."""
     return await _call("atmosphere", altitude_m, delta_t_k)
 
 
@@ -774,8 +856,11 @@ async def add_width_mate(width_component: str, width_faces: list[str], tab_compo
 @mcp.tool()
 async def add_symmetric_mate(comp_a: str, entity_a: str, comp_b: str, entity_b: str, plane: str = "right",
                              plane_component: str = "assembly", alignment: str = "closest") -> dict:
-    """Keep two entities mirrored about a plane ('front'/'top'/'right', 'plane:Name' or a flat face of
-    plane_component)."""
+    """Keep two components of the active assembly mirrored about a plane: when one moves, the other does too. comp_a,
+    comp_b: names from list_components; entity_a, entity_b: the matching face, edge, vertex, plane or axis of each, as in
+    add_mate. plane: 'front', 'top', 'right', 'plane:Name' or a flat face, belonging to plane_component (default: the
+    assembly itself). alignment: closest, aligned or anti_aligned. A mate that does not hold is undone. To centre one part
+    in a groove use add_width_mate."""
     return await _call("add_symmetric_mate", comp_a, entity_a, comp_b, entity_b, plane, plane_component, alignment)
 
 
@@ -783,7 +868,11 @@ async def add_symmetric_mate(comp_a: str, entity_a: str, comp_b: str, entity_b: 
 async def add_profile_center_mate(comp_a: str, entity_a: str, comp_b: str, entity_b: str, offset_mm: float = 0.0,
                                   flip: bool = False, lock_rotation: bool = False,
                                   alignment: str = "closest") -> dict:
-    """Centre two flat rectangular or circular faces on each other and bring them together, offset_mm apart."""
+    """Mate two flat rectangular or circular faces in the active assembly: centred on each other and touching, in one mate.
+    comp_a, comp_b: component names from list_components. entity_a, entity_b: their faces, as in add_mate ('+z', '#5',
+    '@x,y,z'). offset_mm: gap between the faces; flip puts it on the other side. lock_rotation: also stop one turning on
+    the other. alignment: closest, aligned or anti_aligned. Returns the mate's name and the placements; a mate that does
+    not hold is undone."""
     return await _call("add_profile_center_mate", comp_a, entity_a, comp_b, entity_b, offset_mm, flip,
                        lock_rotation, alignment)
 
@@ -844,15 +933,20 @@ async def add_hinge_mate(comp_a: str, axis_face_a: str, stop_face_a: str, comp_b
 
 @mcp.tool()
 async def add_universal_joint_mate(comp_a: str, shaft_face_a: str, comp_b: str, shaft_face_b: str) -> dict:
-    """Universal (Cardan) joint: turning one shaft turns the other, at an angle. Faces are the shaft cylinders."""
+    """Join two shafts of the active assembly by a universal (Cardan) joint: turning one turns the other, also at an angle.
+    comp_a, comp_b: component names from list_components. shaft_face_a, shaft_face_b: the cylindrical face of each shaft,
+    as '#5' (list_faces index) or '@x,y,z' (component mm); other faces are refused. It passes on the rotation only: place
+    the shafts with other mates first. For parallel shafts use add_gear_mate."""
     return await _call("add_universal_joint_mate", comp_a, shaft_face_a, comp_b, shaft_face_b)
 
 
 @mcp.tool()
 async def add_cam_mate(cam: str, cam_face: str, follower: str, follower_entity: str,
                        alignment: str = "closest") -> dict:
-    """Follower riding on a cam. cam_face: ONE face of the closed, tangent track (SolidWorks finds the
-    rest); follower_entity: its flat or cylindrical face, or 'vertex@x,y,z'."""
+    """Mate a follower to a cam in the active assembly, so it rides on the track as the cam turns. cam, follower: component
+    names from list_components. cam_face: ONE face of the closed, tangent track (SolidWorks finds the rest), as '#5'
+    (list_faces index) or '@x,y,z' (component mm). follower_entity: its flat or cylindrical face, or 'vertex@x,y,z'.
+    alignment: closest, aligned or anti_aligned. A mate that does not hold is undone and refused. add_cam makes the cam."""
     return await _call("add_cam_mate", cam, cam_face, follower, follower_entity, alignment)
 
 
@@ -920,9 +1014,11 @@ async def add_boundary_surface(direction1: list[str], direction2: list[str] | No
 async def add_ruled_surface(edges_mm: list, distance_mm: float, kind: str = "normal", direction: str | None = None,
                             angle_deg: float = 0.0, flip: bool = False, other_face: bool = False,
                             knit: bool = True, name: str = "RuledSurface") -> dict:
-    """Strip off edges (points on them): lips, flanges, draft and parting surfaces. kind: tangent, normal,
-    tapered (direction + angle_deg), perpendicular or sweep (direction). direction is a plane or axis name;
-    other_face measures from the edge's second face."""
+    """Add a strip of surface along edges of the active part, for lips, flanges, draft and parting surfaces. edges_mm:
+    [x, y, z] points on the edges; distance_mm: width of the strip. kind: 'normal' or 'tangent' to the face at the edge;
+    'tapered' (at angle_deg to direction), 'perpendicular' to direction, or 'sweep'. Those three need direction: a plane's
+    name ('front', 'Plane1'), whose normal counts. flip: to the other side. other_face: start from the edge's second
+    face. knit: trim and join the strips of neighbouring edges. name: the feature's name. Returns area_added_mm2."""
     return await _call("add_ruled_surface", edges_mm, distance_mm, kind, direction, angle_deg, flip, other_face,
                        knit, name)
 
@@ -935,15 +1031,21 @@ async def add_mid_surface(position: float = 0.5, knit: bool = True, name: str = 
 
 @mcp.tool()
 async def copy_faces(faces_mm: list, offset_mm: float = 0.0, name: str = "FaceCopy") -> dict:
-    """Copy faces (points on them) off a solid or surface as a new surface body, in place or offset."""
+    """Copy faces of a solid or surface in the active part into a new surface body; the original stays as it is. faces_mm:
+    [x, y, z] points on the faces (inspect_surface gives them). offset_mm: 0 copies in place, a positive or negative value
+    to one or the other side; it must stay below the smallest radius of curvature. name: the feature's name. Returns the
+    surface bodies and area_added_mm2."""
     return await _call("copy_faces", faces_mm, offset_mm, name)
 
 
 @mcp.tool()
 async def flatten_surface(face_mm: list, anchor_vertex_mm: list | None = None, accuracy: int = 3,
                           name: str = "SurfaceFlatten") -> dict:
-    """Flat pattern of a curved face (point on it): skins, gores, fabric and composite plies. Returns the
-    area change, which shows how much the material must stretch."""
+    """Unroll a curved face of the active part into its flat pattern as a new surface body: skins, gores, fabric and
+    composite plies. Needs SOLIDWORKS Premium. face_mm: [x, y, z] on the face. anchor_vertex_mm: the corner that stays put
+    (default: the first). accuracy: 1 (finest) to 10 (coarsest). name: the feature's name. A closed face such as a full
+    cylinder is refused: split_faces first. Returns both areas and area_change_pct, which shows how much the material must
+    stretch. For sheet metal use flat_pattern."""
     return await _call("flatten_surface", face_mm, anchor_vertex_mm, accuracy, name)
 
 
@@ -962,7 +1064,10 @@ async def thicken_cut(thickness_mm: float, body: str | None = None, side: str = 
 
 @mcp.tool()
 async def replace_face(faces_mm: list, surface_body: str, name: str = "ReplaceFace") -> dict:
-    """Replace faces of a solid (points on them) by a surface body; the neighbouring faces extend to it."""
+    """Swap faces of a solid in the active part for a surface body; the neighbouring faces extend or trim to meet it.
+    faces_mm: [x, y, z] points on the faces to replace. surface_body: name from list_surface_bodies; it must be wide enough
+    for the neighbours to reach it. name: the feature's name. Returns mass properties and volume_change_mm3. To just shift
+    or offset a face use move_face."""
     return await _call("replace_face", faces_mm, surface_body, name)
 
 
@@ -993,7 +1098,11 @@ async def delete_body(bodies: list[str], keep: bool = False, name: str = "BodyDe
 @mcp.tool()
 async def split_faces(sketch: str, faces_mm: list, both_directions: bool = True, flip: bool = False,
                       name: str = "SplitLine") -> dict:
-    """Split line: divide faces along a sketch projected on them (hinge lines, paint edges, load patches)."""
+    """Divide faces of the active part along a sketch projected on them, without changing the shape: hinge lines, paint
+    edges, load patches. sketch: its name; an open one must cross the faces from edge to edge. faces_mm: [x, y, z] points
+    on the faces. both_directions: project to both sides of the sketch plane; with False only to one, flip picks the
+    other. name: the feature's name. Returns the face count before and after; refused when nothing was split. To cut a
+    body in two use split_body."""
     return await _call("split_faces", sketch, faces_mm, both_directions, flip, name)
 
 
@@ -1006,7 +1115,9 @@ async def project_curve(sketch: str, faces_mm: list, reverse: bool | None = None
 
 @mcp.tool()
 async def add_composite_curve(curves: list[str], edges_mm: list | None = None, name: str = "CompositeCurve") -> dict:
-    """Join sketches, curves and edges that meet end to end into one path or guide curve."""
+    """Join sketches, curves and edges that meet end to end into one curve, as a sweep path or loft guide in the active part.
+    curves: names of sketches or curve features; edges_mm: [x, y, z] points on model edges to include; two pieces or more
+    in all. name: the new curve's name. It fails when the pieces do not touch. Returns the curve's name and length_mm."""
     return await _call("add_composite_curve", curves, edges_mm, name)
 
 
@@ -1025,7 +1136,9 @@ async def list_materials(search: str = "", category: str = "", minimum: dict | N
 
 @mcp.tool()
 async def material_info(name: str) -> dict:
-    """All properties of one material, its database and its default appearance."""
+    """Look up one material without changing anything: density, stiffness, strength and other values it has, its
+    category, its database (SolidWorks' or your own) and default appearance. name: as in list_materials, upper or lower
+    case; an unknown one is refused with close names. set_material applies it, get_materials tells what a part has."""
     return await _call("material_info", name)
 
 
@@ -1058,7 +1171,9 @@ async def get_materials() -> dict:
 
 @mcp.tool()
 async def remove_material(bodies: list[str] | None = None, components: list[str] | None = None) -> dict:
-    """Take the material off the active part, off some of its bodies, or off components of the assembly."""
+    """Take the assigned material off, so the density goes back to SolidWorks' default of 1000 kg/m3. In a part: the whole
+    part, or only the named bodies (list_bodies). In an assembly: components is required, names from list_components or
+    ['all'], and it changes those part documents. Returns the new mass of each. To swap a material, just set_material."""
     return await _call("remove_material", bodies, components)
 
 
@@ -1851,8 +1966,10 @@ def _calculate(fn, *args) -> dict:
 @mcp.tool()
 async def add_datum(label: str, view: str | None = None, model_point_mm: list[float] | None = None,
                     at_mm: list[float] | None = None, x_mm: float | None = None, y_mm: float | None = None) -> dict:
-    """Datum feature symbol (A, B, C...; not I, O, Q) on an edge of a drawing view, picked by view + model_point_mm
-    (a point on the edge, part mm) or at_mm (sheet mm); x/y (sheet mm) move the symbol."""
+    """Put a datum feature symbol on an edge in the active drawing, for add_gtol to refer to. label: A, B, C... (not I, O
+    or Q). Pick the edge by view + model_point_mm ([x, y, z] on the edge, part mm) or by at_mm ([x, y] on the sheet).
+    x_mm, y_mm: where the symbol goes on the sheet (default: at the edge). Warns when the sheet has that label already.
+    On the part itself: add_part_datum."""
     return await _call("add_datum", label, view, model_point_mm, at_mm, x_mm, y_mm)
 
 
@@ -1863,15 +1980,16 @@ async def add_gtol(characteristic: str, tolerance_mm: float, x_mm: float | None 
                    dimension: str | None = None, modifier: str = "", projected_mm: float | None = None,
                    second: dict | None = None, composite: bool = True, all_around: bool = False,
                    between: list[str] | None = None, text_above: str = "", text_below: str = "") -> dict:
-    """Geometric tolerance frame on a drawing at (x, y) sheet mm, with a leader to an edge (view + model_point_mm, or
-    at_mm), or hung under a size dimension (dimension='RD1@Drawing View1'): that way it speaks of the axis or middle
-    plane, by a leader of the surface.
+    """Add a geometric tolerance frame to the active drawing. A frame the standards do not allow is refused with the reason.
     characteristic: position, flatness, perpendicularity, parallelism, concentricity, circularity, cylindricity,
-    straightness, angularity, profile_surface, profile_line, runout, total_runout, symmetry. datums: 'A', 'B(M)' (at
-    MMC), 'B(L)', 'A-B' (common). diameter: round zone. modifier: mmc, lmc, free_state, tangent_plane. projected_mm:
-    height of a projected zone. second: a second line {tolerance_mm, datums, ...}, drawn as one composite frame unless
-    composite=False. all_around and between=['X', 'Y'] for profiles. text_above such as '4X'. A frame the standards
-    do not allow is refused with the reason."""
+    straightness, angularity, profile_surface, profile_line, runout, total_runout, symmetry; tolerance_mm: its value.
+    Place: x_mm, y_mm on the sheet, with a leader to an edge picked by view + model_point_mm (part mm) or at_mm (sheet
+    mm): it then controls the surface. Or dimension='RD1@Drawing View1' hangs it under that size dimension: it then
+    controls the axis or middle plane.
+    datums: 'A', 'B(M)' (at MMC), 'B(L)', 'A-B' (common). diameter: round zone. modifier: mmc, lmc, free_state,
+    tangent_plane. projected_mm: height of a projected zone. second: a second line {tolerance_mm, datums, ...}, one
+    composite frame unless composite=False. all_around and between=['X', 'Y'] are for profiles. text_above ('4X') and
+    text_below: notes at the frame. Returns its name for edit_gtol. On the part itself: add_part_gtol."""
     return await _call("add_gtol", characteristic, tolerance_mm, x_mm, y_mm, datums, diameter, view, model_point_mm, at_mm,
                        dimension, modifier, projected_mm, second, composite, all_around, between, text_above, text_below)
 

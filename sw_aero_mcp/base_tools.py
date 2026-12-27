@@ -19,6 +19,14 @@ REPLACED = {
     "close_part": "ours works on the active document, so it keeps unsaved changes unless told otherwise",
 }
 
+# solidworks-mcp tool -> our fuller description of it
+CLEARER = {
+    "save_assembly": "Save the active assembly as a native SolidWorks file. path: full path; .sldasm is added when missing, folders are "
+                     "made, and an existing file there is overwritten without asking. Parts stay in their own files: save "
+                     "changed ones with save_part. Returns the path and the size in bytes. For STEP or STL use export, for "
+                     "one folder with every file pack_and_go.",
+}
+
 
 def adopt(mcp, session, worker) -> list:
     """Register the base server's tools on ours; returns their names."""
@@ -29,7 +37,7 @@ def adopt(mcp, session, worker) -> list:
     names = []
     for tool in base.mcp._tool_manager.list_tools():
         if tool.name not in REPLACED:
-            mcp.add_tool(tool.fn, name=tool.name, description=tool.description)
+            mcp.add_tool(tool.fn, name=tool.name, description=CLEARER.get(tool.name, tool.description))
             names.append(tool.name)
     return names
 

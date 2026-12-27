@@ -103,6 +103,23 @@ def test_base_tools_are_served_once_each():
     assert base._session is server._session and base._worker is server._worker
 
 
+# tools whose description must explain every setting: a client sees nothing else of them
+EXPLAINED = """activate_configuration add_bom_table add_break add_cam_mate add_composite_curve add_configuration
+    add_coordinate_system add_datum add_detail_view add_end_caps add_extruded_surface add_gtol add_gusset add_helix add_hem
+    add_hole_callout add_note add_ordinate_dimensions add_profile_center_mate add_reference_point add_ruled_surface
+    add_section_view add_surface_finish add_swept_surface add_symmetric_mate add_universal_joint_mate add_wing atmosphere
+    copy_faces crop_view delete_configuration delete_custom_property delete_face draft_analysis extend_surface
+    flatten_surface insert_model_items material_info open_drawing remove_material replace_face save_assembly
+    set_custom_properties split_faces""".split()
+
+
+def test_descriptions_explain_every_setting():
+    tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
+    missing = {n: [p for p in tools[n].inputSchema.get("properties", {}) if not re.search(rf"\b{p}\b", tools[n].description)]
+               for n in EXPLAINED}
+    assert {n: p for n, p in missing.items() if p} == {}
+
+
 def test_guide_names_only_tools_that_exist():
     names = set(tool_names())
     ours = (resources.files("sw_aero_mcp") / "guide.md").read_text(encoding="utf-8")
