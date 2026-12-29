@@ -218,8 +218,12 @@ class ViewTools:
         local = self._to_model_mm(flat, mm_to_m(x), mm_to_m(y), 0.0)
         model.ClearSelection2(True)
         sk = binding.wrap(model.SketchManager, self._mod.ISketchManager)
-        circle = binding.wrap(sk.CreateCircleByRadius(mm_to_m(local[0]), mm_to_m(local[1]), 0.0, mm_to_m(radius_mm)),
-                              self._mod.ISketchSegment)
+        sk.AddToDB = True  # no snapping: near a hole or corner the circle fails or gets another size
+        try:
+            circle = binding.wrap(sk.CreateCircleByRadius(mm_to_m(local[0]), mm_to_m(local[1]), 0.0, mm_to_m(radius_mm)),
+                                  self._mod.ISketchSegment)
+        finally:
+            sk.AddToDB = False
         model.ClearSelection2(True)
         if circle is None or not circle.Select4(False, None):
             raise SolidWorksError("SolidWorks could not draw the outline of the window.")

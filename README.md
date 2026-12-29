@@ -157,7 +157,7 @@ The tests need no SolidWorks. The scripts in `tests/live` run against a running 
 (`uv run python tests/live/t1_wing.py`); they open new documents, save to `%TEMP%\sw_aero_test` and close only what they
 opened. When you are working in SolidWorks, start a second one and set `SW_AERO_PID` to its process id: the tests then use
 only that one. The weldment scripts also need `square_tube_20x2` and `round_tube_16x1.5`, made once with `make_weldment_profile`.
-`t21` to `t41` cover the tools group by group (`t21` alone needs 7 GB: run its sections in parts); the older ones are a mix of tests and experiments, and some stop at tools
+`t21` to `t44` cover the tools group by group (`t21` alone needs 7 GB: run its sections in parts); the older ones are a mix of tests and experiments, and some stop at tools
 that have changed since.
 
 ## Listed on Glama

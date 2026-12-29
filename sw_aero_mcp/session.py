@@ -39,9 +39,10 @@ SW_PREF_DEFAULT_TEMPLATE_DRAWING = 10  # swDefaultTemplateDrawing
 PAPER = {"A": 0, "B": 2, "C": 3, "D": 4, "E": 5, "A4": 6, "A3": 8, "A2": 9, "A1": 10, "A0": 11}
 # swBomType_e
 BOM_TYPES = {"top_level": 1, "parts_only": 2, "indented": 3}
-# swInsertAnnotation_e
-ANNOTATIONS = {"dimensions": 8 | 32768, "notes": 2, "hole_callouts": 0x80000, "gtol": 4,
-               "surface_finish": 16, "datums": 1, "weld_symbols": 64, "cosmetic_threads": 0x2000}
+# swInsertAnnotation_e, as swconst.tlb of SolidWorks 2025 has it
+ANNOTATIONS = {"dimensions": 8 | 32768, "notes": 64, "hole_callouts": 1048576, "gtol": 32, "surface_finish": 128,
+               "datums": 2, "weld_symbols": 256, "caterpillars": 2097152, "end_treatments": 8388608,
+               "cosmetic_threads": 1}
 DRAWING_SAVE_FORMATS = {"slddrw", "pdf", "dxf", "dwg"}
 
 
@@ -754,8 +755,9 @@ class AeroSession(StrengthTools, AutomationTools, ShowTools, LibraryTools, Check
 
     def insert_model_items(self, types: list | None = None, view: str | None = None) -> dict:
         """Bring the model's annotations into the drawing: dimensions, hole_callouts,
-        notes, gtol, datums, surface_finish, weld_symbols, cosmetic_threads.
-        Into one view (by name) or all views."""
+        notes, gtol, datums, surface_finish, weld_symbols, caterpillars and
+        end_treatments (weld beads drawn along the joint and at its end),
+        cosmetic_threads. Into one view (by name) or all views."""
         model, dwg = self._drawing()
         types = types or ["dimensions"]
         bad = [t for t in types if t not in ANNOTATIONS]
@@ -769,7 +771,8 @@ class AeroSession(StrengthTools, AutomationTools, ShowTools, LibraryTools, Check
             self._view(dwg, view)  # check it exists
             ext = binding.wrap(model.Extension, self._mod.IModelDocExtension)
             ext.SelectByID2(view, "DRAWINGVIEW", 0, 0, 0, False, 0, None, 0)
-        items = dwg.InsertModelAnnotations3(1 if view else 0, mask, not view, True, False, False) or ()
+        # 0: from the whole model (1 would be from the selected feature); without all views, into the selected one
+        items = dwg.InsertModelAnnotations3(0, mask, not view, True, False, False) or ()
         model.ClearSelection2(True)
         return {"ok": True, "inserted": len(items), "types": types}
 
@@ -788,6 +791,16 @@ class AeroSession(StrengthTools, AutomationTools, ShowTools, LibraryTools, Check
             ann.SetTextFormat(0, False, fmt)
         model.GraphicsRedraw2()
         return {"ok": True, "note": note.GetName(), "position_mm": [x_mm, y_mm]}
+
+    def _in_view_sketch(self, view, *points) -> tuple:
+        """Sheet points (m) as points of the sketch of `view`, and what a sheet length is multiplied by there.
+        What is drawn in an activated view goes into that sketch: in model size, from the view's own origin,
+        and turned with the view. Its ModelToSketchTransform leads there from the sheet."""
+        to_sketch = binding.wrap(binding.wrap(view.GetSketch(), self._mod.ISketch).ModelToSketchTransform,
+                                 self._mod.IMathTransform)
+        moved = [binding.wrap(self._math_point(x, y).MultiplyTransform(to_sketch), self._mod.IMathPoint).ArrayData[:2]
+                 for x, y in points]
+        return moved, to_sketch.ArrayData[12]
 
     def add_section_view(self, view: str | None = None, direction: str = "horizontal", offset_mm: float = 0.0,
                          label: str = "A", x_mm: float | None = None, y_mm: float | None = None) -> dict:
@@ -811,8 +824,13 @@ class AeroSession(StrengthTools, AutomationTools, ShowTools, LibraryTools, Check
             place = (mm_to_m(x_mm), mm_to_m(y_mm))
         model.ClearSelection2(True)
         dwg.ActivateView(v.GetName2())
+        (a, b), _ = self._in_view_sketch(v, a, b)
         sk = binding.wrap(model.SketchManager, self._mod.ISketchManager)
-        line = sk.CreateLine(a[0], a[1], 0.0, b[0], b[1], 0.0)
+        sk.AddToDB = True  # no snapping to what lies near
+        try:
+            line = sk.CreateLine(a[0], a[1], 0.0, b[0], b[1], 0.0)
+        finally:
+            sk.AddToDB = False
         if line is None:
             raise SolidWorksError("Could not draw the section line.")
         model.ClearSelection2(True)
@@ -825,14 +843,18 @@ class AeroSession(StrengthTools, AutomationTools, ShowTools, LibraryTools, Check
 
     def add_detail_view(self, view: str | None, center_mm: list, radius_mm: float, scale: float = 2.0,
                         label: str = "B", x_mm: float | None = None, y_mm: float | None = None) -> dict:
-        """A detail view of the circle (centre on the sheet, mm) in `view`, at `scale` x."""
+        """A detail view of the circle (centre and radius on the sheet, mm) in `view`, at `scale` x."""
         model, dwg = self._drawing()
         v = self._view(dwg, view)
         x0, y0, x1, y1 = v.GetOutline()
-        cx, cy = mm_to_m(center_mm[0]), mm_to_m(center_mm[1])
         dwg.ActivateView(v.GetName2())
+        (centre,), size = self._in_view_sketch(v, (mm_to_m(center_mm[0]), mm_to_m(center_mm[1])))
         sk = binding.wrap(model.SketchManager, self._mod.ISketchManager)
-        circle = sk.CreateCircleByRadius(cx, cy, 0.0, mm_to_m(radius_mm))
+        sk.AddToDB = True
+        try:
+            circle = sk.CreateCircleByRadius(centre[0], centre[1], 0.0, mm_to_m(radius_mm) * size)
+        finally:
+            sk.AddToDB = False
         if circle is None:
             raise SolidWorksError("Could not draw the detail circle.")
         model.ClearSelection2(True)

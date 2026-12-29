@@ -185,11 +185,8 @@ class ShowTools:
     def _animate_explode(self, frames: int, snap) -> None:
         asm = self._require_assembly()
         cfg = binding.wrap(self._model.GetActiveConfiguration(), self._mod.IConfiguration)
-        names = list(asm.GetExplodedViewNames2(cfg.Name) or ())
-        if not names:
-            raise SolidWorksError("This configuration has no exploded view: explode makes one.")
         was = bool(self._model.IsExploded())
-        asm.ShowExploded2(True, names[0])
+        view = self._show_filled_view(asm, cfg)
         steps = [binding.wrap(cfg.GetExplodeStep(k), self._mod.IExplodeStep) for k in range(cfg.GetNumberOfExplodeSteps())]
         full = [st.ExplodeDistance for st in steps]
         try:
@@ -203,7 +200,7 @@ class ShowTools:
         finally:
             for st, d in zip(steps, full):
                 st.ExplodeDistance = d
-            asm.ShowExploded2(was, names[0])
+            asm.ShowExploded2(was, view)
             self._model.ForceRebuild3(False)
 
     def _animate_joint(self, dimension: str, values: list, frames: int, snap, win) -> None:

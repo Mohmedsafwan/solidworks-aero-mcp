@@ -815,12 +815,15 @@ class InspectTools:
         """Show the assembly exploded, or put it together again."""
         asm = self._require_assembly()
         cfg = binding.wrap(self._model.GetActiveConfiguration(), self._mod.IConfiguration)
-        views = list(asm.GetExplodedViewNames2(cfg.Name) or ())
+        views = self._exploded_views(asm, cfg)
         if not views:
             raise SolidWorksError("This configuration has no exploded view: explode makes one.")
         if name is not None and name not in views:
             raise SolidWorksError(f"No exploded view '{name}' (there are: {', '.join(views)}).")
-        asm.ShowExploded2(bool(explode), name or views[0])
+        if explode and name is None:
+            name = self._show_filled_view(asm, cfg)
+        else:
+            asm.ShowExploded2(bool(explode), name or views[0])
         if bool(self._model.IsExploded()) != bool(explode):
             raise SolidWorksError(f"SolidWorks did not {'explode' if explode else 'collapse'} the assembly.")
         self._model.GraphicsRedraw2()

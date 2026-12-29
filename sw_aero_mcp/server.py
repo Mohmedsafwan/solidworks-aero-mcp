@@ -317,7 +317,8 @@ async def list_drawing_views() -> dict:
 @mcp.tool()
 async def insert_model_items(types: list[str] | None = None, view: str | None = None) -> dict:
     """Bring annotations that already exist in the part or assembly into the active drawing. types: any of dimensions
-    (default), hole_callouts, notes, gtol, datums, surface_finish, weld_symbols, cosmetic_threads. view: only that view
+    (default), hole_callouts, notes, gtol, datums, surface_finish, weld_symbols, cosmetic_threads, and of weld beads
+    caterpillars (the bead along the joint) and end_treatments (its end seen from the front). view: only that view
     (list_drawing_views); left out, all views. Returns how many were inserted; 0 means there was nothing left to bring in.
     arrange_dimensions tidies them, add_drawing_dimension adds one the model lacks."""
     return await _call("insert_model_items", types, view)
@@ -595,7 +596,8 @@ async def mirror_component(component: str, plane: str = "right", opposite_hand: 
 async def explode(steps: list[dict], name: str = "Exploded", replace: bool = True) -> dict:
     """Exploded view of the active assembly. steps: [{"components": ["plate-1"], "direction": "x"|"-y"|...,
     "distance_mm": 50}, ...] in assembly axes; every step is checked (only its parts move, by that vector).
-    replace=True deletes the configuration's old exploded view first."""
+    replace=True puts these steps in the place of those of the configuration's exploded view, so drawings that show it follow;
+    False makes a further view."""
     return await _call("explode", steps, name, replace)
 
 
@@ -1847,8 +1849,8 @@ async def set_layer(name: str, rgb: list[float] | None = None, line: str = "cont
 async def add_drawing_dimension(view: str, points_mm: list, kind: str = "auto",
                                 at_mm: list[float] | None = None) -> dict:
     """A dimension in a view from points of the model in mm: two edges, corners or hole centres, or one edge (its
-    length) or circle (diameter). kind: 'auto', 'horizontal', 'vertical', 'diameter', 'radius'; at_mm its place on the
-    sheet."""
+    length) or circle (diameter). In an assembly drawing the points are in the assembly's coordinates. kind: 'auto',
+    'horizontal', 'vertical', 'diameter', 'radius'; at_mm its place on the sheet."""
     return await _call("add_drawing_dimension", view, points_mm, kind, at_mm)
 
 

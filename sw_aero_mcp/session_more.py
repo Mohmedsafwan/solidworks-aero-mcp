@@ -13,6 +13,8 @@ from solidworks_mcp import binding
 from solidworks_mcp.errors import SolidWorksError
 from solidworks_mcp.units import m_to_mm, mm_to_m
 
+from . import unfold as flat
+
 SW_HEM_TYPES = {"open": 0, "closed": 1, "teardrop": 2, "rolled": 3, "double": 4}
 SW_RELIEF_RECT = 1
 SW_HELIX_PITCH_REV, SW_HELIX_SPIRAL = 0, 3
@@ -20,6 +22,8 @@ SW_REF_POINT_SKETCH_POINT = 7
 SW_FACE_DELETE = {"delete": 0, "patch": 1, "fill": 2}
 SW_EXPORT_SHEET_METAL = 1
 SW_BODY_SOLID, SW_BODY_SHEET = 0, 1
+PLACED_MM = 1e-3  # how far a reference point, axis or frame may lie from where it was asked for
+TURNED = 1e-5  # and how far a frame's directions may be off, as a part of 1
 
 
 def _doubles(values):
@@ -69,6 +73,25 @@ def bent_path(points_mm: list, radius_mm: float) -> list:
     if math.dist(here, pts[-1]) > 1e-6:
         chain.append([here, pts[-1]])
     return chain
+
+
+def off_line(line: list, points: list) -> float:
+    """The greatest distance of the points from the endless line through line[:3] and line[3:6]; pure, unit-tested."""
+    along = flat.unit(flat.sub(line[3:6], line[:3]))
+    if not any(along):
+        return math.inf
+    return max(math.hypot(*flat.cross(flat.sub(p, line[:3]), along)) for p in points)
+
+
+def frame_axes(x_dir, y_dir) -> list:
+    """The unit X, Y and Z of a frame as SolidWorks makes it: when the two are not square to each other, Y stays
+    along y_dir and X gives way (verified); pure, unit-tested."""
+    y = flat.unit([float(c) for c in y_dir])
+    z = flat.cross(flat.unit([float(c) for c in x_dir]), y)
+    if math.hypot(*z) < 1e-6:
+        raise SolidWorksError("x_dir and y_dir must be two different directions.")
+    z = flat.unit(z)
+    return [flat.cross(y, z), y, z]
 
 
 def cut_at(pts: list, i: int, radius_mm: float) -> float:
@@ -487,6 +510,19 @@ class MoreTools:
 
     # --- reference geometry ---------------------------------------------------
 
+    def _sketch_parts(self, feat) -> tuple:
+        """The points and the segments a sketch holds, to select the thing itself: SelectByID2 at a place picks
+        through the screen and takes a neighbour on the same line of sight without a word."""
+        sketch = binding.wrap(feat.GetSpecificFeature2(), self._mod.ISketch)
+        return ([binding.wrap(p, self._mod.ISketchPoint) for p in sketch.GetSketchPoints2() or ()],
+                [binding.wrap(s, self._mod.ISketchSegment) for s in sketch.GetSketchSegments() or ()])
+
+    @staticmethod
+    def _check_place(what: str, off_mm: float) -> None:
+        """Refuse reference geometry that did not come out where it was asked for."""
+        if not off_mm <= PLACED_MM:  # also when it is not a number
+            raise SolidWorksError(f"SolidWorks put the {what} {off_mm:.4g} mm away from where it was asked for.")
+
     def add_axis(self, point_a_mm: list | None = None, point_b_mm: list | None = None, face=None,
                  name: str = "Axis") -> dict:
         """A reference axis through two points, or the axis of a cylindrical face (list_faces index)."""
@@ -498,11 +534,10 @@ class MoreTools:
             self._select(self._face(face), False)
         elif point_a_mm and point_b_mm:
             sk = self.add_3d_sketch([point_a_mm, point_b_mm], spline=False, name=f"{name}_Line")
+            _, lines = self._sketch_parts(self._history_feature(sk["sketch"]))
             model.ClearSelection2(True)
-            ext = binding.wrap(model.Extension, self._mod.IModelDocExtension)
-            mid = [mm_to_m((a + b) / 2) for a, b in zip(point_a_mm, point_b_mm)]
-            if not ext.SelectByID2("", "EXTSKETCHSEGMENT", *mid, False, 0, None, 0):
-                self._select_sketch(sk["sketch"])
+            if len(lines) != 1 or not lines[0].Select4(False, None):
+                raise SolidWorksError("Could not select the line for the axis.")
             before = self._feature_names()
         else:
             raise SolidWorksError("Give two points or a cylindrical face.")
@@ -511,6 +546,9 @@ class MoreTools:
             raise SolidWorksError("SolidWorks could not make the axis.")
         model.ClearSelection2(True)
         feat = self._take_new(before, "axis", name)
+        if face is None:
+            line = binding.wrap(feat.GetSpecificFeature2(), self._mod.IRefAxis).GetRefAxisParams()
+            self._check_place("axis", off_line([m_to_mm(c) for c in line], [point_a_mm, point_b_mm]))
         return {"ok": True, "feature": feat.Name}
 
     def add_reference_point(self, point_mm: list, name: str = "Point") -> dict:
@@ -534,15 +572,18 @@ class MoreTools:
             model.ClearSelection2(True)
             sk.Insert3DSketch(True)
         sketch = self._take_new(before, "point sketch", f"{name}_Sketch")
-        ext = binding.wrap(model.Extension, self._mod.IModelDocExtension)
+        points, _ = self._sketch_parts(sketch)
         model.ClearSelection2(True)
-        if not ext.SelectByID2("", "EXTSKETCHPOINT", *[mm_to_m(c) for c in point_mm], False, 0, None, 0):
+        if len(points) != 1 or not points[0].Select4(False, None):
             raise SolidWorksError("Could not select the sketch point.")
         before = self._feature_names()
         fm = binding.wrap(model.FeatureManager, self._mod.IFeatureManager)
         fm.InsertReferencePoint(SW_REF_POINT_SKETCH_POINT, 0, 0.0, 1)
         model.ClearSelection2(True)
         feat = self._take_new(before, "reference point", name)
+        made = binding.wrap(feat.GetSpecificFeature2(), self._mod.IRefPoint).GetRefPoint()
+        at = [m_to_mm(c) for c in binding.wrap(made, self._mod.IMathPoint).ArrayData]
+        self._check_place("reference point", math.dist(at, point_mm))
         return {"ok": True, "feature": feat.Name, "sketch": sketch.Name, "point_mm": point_mm}
 
     def add_coordinate_system(self, origin_mm: list, x_dir: list = (1, 0, 0), y_dir: list = (0, 1, 0),
@@ -552,6 +593,7 @@ class MoreTools:
         model = self._require_model()
         self._require_part()
         o = list(origin_mm)
+        wanted = frame_axes(x_dir, y_dir)
         nx = math.sqrt(sum(c * c for c in x_dir)) or 1
         ny = math.sqrt(sum(c * c for c in y_dir)) or 1
         px = [o[i] + 50 * x_dir[i] / nx for i in range(3)]
@@ -572,14 +614,12 @@ class MoreTools:
             sk.AddToDB = False
             model.ClearSelection2(True)
             sk.Insert3DSketch(True)
-        self._take_new(before, "frame sketch", f"{name}_Sketch")
-        ext = binding.wrap(model.Extension, self._mod.IModelDocExtension)
+        points, lines = self._sketch_parts(self._take_new(before, "frame sketch", f"{name}_Sketch"))
         model.ClearSelection2(True)
-        m = lambda p: [mm_to_m(c) for c in p]  # noqa: E731
-        ok = (ext.SelectByID2("", "EXTSKETCHPOINT", *m(o), False, 1, None, 0)
-              and ext.SelectByID2("", "EXTSKETCHSEGMENT", *m([(a + b) / 2 for a, b in zip(o, px)]), True, 2, None, 0)
-              and ext.SelectByID2("", "EXTSKETCHSEGMENT", *m([(a + b) / 2 for a, b in zip(o, py)]), True, 4, None, 0))
-        if not ok:
+        corner = min(points, key=lambda p: math.dist(o, [m_to_mm(c) for c in (p.X, p.Y, p.Z)]), default=None)
+        if len(lines) != 2 or corner is None or not (  # the lines come in the order they were drawn: X, then Y
+                corner.Select4(False, self._mark(1)) and lines[0].Select4(True, self._mark(2))
+                and lines[1].Select4(True, self._mark(4))):
             model.ClearSelection2(True)
             raise SolidWorksError("Could not select the frame's origin and axes.")
         before = self._feature_names()
@@ -587,6 +627,11 @@ class MoreTools:
         fm.InsertCoordinateSystem(False, False, False)
         model.ClearSelection2(True)
         feat = self._take_new(before, "coordinate system", name)
+        ext = binding.wrap(model.Extension, self._mod.IModelDocExtension)
+        made = binding.wrap(ext.GetCoordinateSystemTransformByName(feat.Name), self._mod.IMathTransform).ArrayData
+        self._check_place("coordinate system", math.dist([m_to_mm(c) for c in made[9:12]], o))
+        if any(math.dist(made[3 * i:3 * i + 3], axis) > TURNED for i, axis in enumerate(wanted)):
+            raise SolidWorksError("SolidWorks turned the coordinate system another way than asked for.")
         return {"ok": True, "feature": feat.Name, "origin_mm": o}
 
     def add_helix(self, diameter_mm: float, pitch_mm: float, revolutions: float, plane: str = "top",

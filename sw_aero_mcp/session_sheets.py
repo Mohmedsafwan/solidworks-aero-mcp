@@ -59,11 +59,19 @@ class SheetTools:
 
     def _shown_edges(self, view) -> list:
         """(edge, component transform or None) of every edge the view shows."""
-        out = []
+        out, exploded = [], bool(view.IsExploded())
+        if exploded and not binding.wrap(view.ReferencedDocument, self._mod.IModelDoc2).IsExploded():
+            raise SolidWorksError(f"'{view.GetName2()}' shows the assembly exploded: explode it in its own window too "
+                                  "(show_exploded), or its parts cannot be found.")
         for comp in view.GetVisibleComponents() or (None,):
-            wrapped = binding.wrap(comp, self._mod.IComponent2) if comp is not None else None
-            place = binding.wrap(wrapped.Transform2, self._mod.IMathTransform) if wrapped is not None else None
-            out += [(e, place) for e in view.GetVisibleEntities2(comp, VIEW_EDGES) or () if e is not None]
+            edges = [e for e in view.GetVisibleEntities2(comp, VIEW_EDGES) or () if e is not None]
+            # the components a view lists do not tell their place; the one in the model that owns the edge does
+            owner = binding.wrap(edges[0], self._mod.IEntity).GetComponent() if edges else None
+            place = None
+            if owner is not None:  # Transform2 is where the model shows it now, exploded or not
+                owner = binding.wrap(owner, self._mod.IComponent2)
+                place = binding.wrap(owner.Transform2 if exploded else owner.GetSpecificTransform(True), self._mod.IMathTransform)
+            out += [(e, place) for e in edges]
         return out
 
     def _shown_corners(self, view) -> list:

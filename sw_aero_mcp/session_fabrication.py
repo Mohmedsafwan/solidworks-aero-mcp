@@ -219,18 +219,34 @@ class FabricationTools:
         face = self._near("face", p, "solid")
         if not binding.wrap(face.GetSurface(), self._mod.ISurface).IsPlane():
             raise SolidWorksError("A forming tool goes on a flat face.")
-        faces = binding.wrap(face.GetBody(), self._mod.IBody2).GetFaceCount()
+        faces = sum(b.GetFaceCount() for b in self._part_bodies())
+        spot = list(face.GetClosestPointOn(*(mm_to_m(c) for c in p)))[:3]
         volume, before = self._volume(), self._start()
-        with self._kept_view():
-            self._face_viewer([float(c) for c in face.Normal])
-            if not self._ext().SelectByID2("", "FACE", *(mm_to_m(c) for c in p), False, 0, None, 0):
-                raise SolidWorksError(f"Could not pick the face at {p}.")
-            self._fm().InsertFormToolFeature(path, False, math.radians(angle_deg), "", True, True, True, True, False)
+        # the tool goes where the face is picked, and SelectByID2 picks the nearest pixel: 5 mm away on a 3 m sheet (verified)
+        pick = self._mark(0)
+        pick.X, pick.Y, pick.Z = spot
+        if not binding.wrap(face, self._mod.IEntity).Select4(False, pick):
+            raise SolidWorksError(f"Could not pick the face at {p}.")
+        self._fm().InsertFormToolFeature(path, False, math.radians(angle_deg), "", True, True, True, True, False)
+        new = self._new_features_since(before)
         out = self._made(before, "forming tool", name or os.path.splitext(os.path.basename(path))[0])
-        grown = sum(b.GetFaceCount() for b in self._part_bodies())
-        if grown <= faces:
+        if sum(b.GetFaceCount() for b in self._part_bodies()) <= faces:
             raise SolidWorksError("The tool changed nothing: it does not fit on the face there.")
+        self._check_place("forming tool", math.dist(self._tool_origin(new[-1]), [m_to_mm(c) for c in spot]))
         return {**out, "tool": path, "volume_change_mm3": round(self._volume() - volume, 4)}
+
+    def _tool_origin(self, feat) -> list:
+        """Where a forming tool sits, in mm: the origin of the sketch it keeps (verified with every tool of the library)."""
+        sub = feat.GetFirstSubFeature()
+        while sub is not None:
+            sub = binding.wrap(sub, self._mod.IFeature)
+            if sub.GetTypeName2() == "ProfileFeature":
+                sketch = binding.wrap(sub.GetSpecificFeature2(), self._mod.ISketch)
+                to_model = binding.wrap(binding.wrap(sketch.ModelToSketchTransform, self._mod.IMathTransform).Inverse(),
+                                        self._mod.IMathTransform)
+                return [m_to_mm(c) for c in to_model.ArrayData[9:12]]
+            sub = sub.GetNextSubFeature()
+        raise SolidWorksError("The forming tool shows no sketch to read its place from.")
 
     def add_cross_break(self, face_mm: list, angle_deg: float = 2.0, radius_mm: float = 1.0, name: str = "CrossBreak") -> dict:
         self._need_sheet_metal()

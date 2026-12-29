@@ -154,11 +154,36 @@ class Batch3:
         asm = self._require_assembly()
         model = self._model
         cfg = binding.wrap(model.GetActiveConfiguration(), self._mod.IConfiguration)
+        if not steps:
+            raise SolidWorksError("Give at least one step.")
+        for i, st in enumerate(steps, 1):  # refuse before anything changes
+            if str(st.get("direction", "z")).lower().strip().lstrip("+-") not in ("x", "y", "z"):
+                raise SolidWorksError(f"Step {i}: direction must be x, y, z, -x, -y or -z (got '{st['direction']}').")
+            for n in st["components"]:
+                self._component_by_name(asm, n)
         self._collapse(asm, cfg)
         home = self._positions(asm)
-        if replace:  # clear the configuration's old explode steps (deleting the view by name is ignored)
-            self._clear_explode_steps(cfg)
-        asm.CreateExplodedView()
+        old = self._exploded_views(asm, cfg)
+        if replace and old:  # fill the view that is there again, so drawings that show it follow
+            view = old[0]
+            self._delete_exploded_views(asm, cfg, old[1:])
+            asm.ShowExploded2(True, view)
+        else:
+            asm.CreateExplodedView()
+            view = next((v for v in self._exploded_views(asm, cfg) if v not in old), None)
+            if view is None:
+                raise SolidWorksError("SolidWorks made no exploded view.")
+        try:
+            out = self._explode_steps(asm, cfg, steps, home)
+        except Exception:
+            self._delete_exploded_views(asm, cfg, [view])  # no half-filled view
+            raise
+        return {"ok": True, "view": view, "steps": out, "configuration": cfg.Name,
+                "views": self._exploded_views(asm, cfg)}
+
+    def _explode_steps(self, asm, cfg, steps: list, home: dict) -> list:
+        """Fill the exploded view just made, checking every step."""
+        model = self._model
         # SolidWorks 2025 starts a new view with an automatic 'Chain' step that spreads every part
         # along one axis: remove it, then check every part is back where the model has it
         self._clear_explode_steps(cfg)
@@ -168,8 +193,6 @@ class Batch3:
         out = []
         for i, st in enumerate(steps, 1):
             direction = str(st.get("direction", "z")).lower().strip()
-            if direction.lstrip("+-") not in ("x", "y", "z"):
-                raise SolidWorksError(f"Step {i}: direction must be x, y, z, -x, -y or -z (got '{direction}').")
             axis = "xyz".index(direction[-1])
             rev = direction.startswith("-")
             dist = float(st.get("distance_mm", 50))
@@ -194,8 +217,32 @@ class Batch3:
                 raise SolidWorksError(f"Explode step {i} moved parts wrongly: {wrong} (wanted {want} for "
                                       f"{st['components']}).")
             out.append({"step": i, "components": st["components"], "moved_mm": want})
-        return {"ok": True, "steps": out, "configuration": cfg.Name,
-                "views": list(asm.GetExplodedViewNames2(cfg.Name) or ())}
+        return out
+
+    def _exploded_views(self, asm, cfg) -> list:
+        return list(asm.GetExplodedViewNames2(cfg.Name) or ())
+
+    def _delete_exploded_views(self, asm, cfg, names: list) -> None:
+        self._collapse(asm, cfg)
+        model = self._model
+        ext = binding.wrap(model.Extension, self._mod.IModelDocExtension)
+        for n in names:
+            model.ClearSelection2(True)
+            if ext.SelectByID2(n, "EXPLODEDVIEWS", 0, 0, 0, False, 0, None, 0):
+                ext.DeleteSelection2(0)
+        model.ClearSelection2(True)
+        left = [n for n in names if n in self._exploded_views(asm, cfg)]
+        if left:
+            raise SolidWorksError(f"SolidWorks did not delete the exploded view {', '.join(left)}.")
+
+    def _show_filled_view(self, asm, cfg) -> str:
+        """Show the first exploded view that has steps: a file may also hold empty ones."""
+        for v in self._exploded_views(asm, cfg):
+            asm.ShowExploded2(True, v)
+            if cfg.GetNumberOfExplodeSteps():
+                return v
+        self._collapse(asm, cfg)
+        raise SolidWorksError("This configuration has no exploded view: explode makes one.")
 
     def _clear_explode_steps(self, cfg) -> None:
         for k in range(cfg.GetNumberOfExplodeSteps() - 1, -1, -1):

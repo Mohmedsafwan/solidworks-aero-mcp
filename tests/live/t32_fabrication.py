@@ -1,6 +1,7 @@
 """Sheet metal, tubes and moulds against hand calculations. Name sections to run only those:
 t32_fabrication.py flange miter form flat loft weld tube mould undercut"""
 from common import *
+from solidworks_mcp import binding
 pi = math.pi
 def tab(w=100, h=60, t=1.5, r=1.0, **k): run(s.add_base_flange, [[0, 0], [w, 0], [w, h], [0, h]], t, r, quiet=True, **k); return w * h * t
 def bend(t, r, deg=90): return math.radians(deg) / 2 * ((r + t) ** 2 - r * r)
@@ -20,6 +21,18 @@ if section("miter"):
     run(s.new_part, quiet=True); tab(); r = run(s.add_miter_flange, [[50, 0, 0], [100, 30, 0]], 15); check("round a corner", r["ok"] and near(size()[2], 16.5), size()); r = run(s.flat_pattern); check("flat of it", len(r["bends"]) == 2 and "warning" not in r, r.get("warning")); end()
 if section("form"):
     v = tab(200, 150, 1, 1); r = run(s.add_forming_tool, "louver", [100, 75, 0]); check("louver", r["ok"] and size()[2] == 7, (size(), r.get("volume_change_mm3"))); r = run(s.add_forming_tool, "dimple", [40, 40, -1]); check("dimple the other way", r["ok"] and size()[2] > 7, size()); fails("unknown tool", s.add_forming_tool, "rocket", [50, 50, 0]); fails("off the sheet", s.add_forming_tool, "louver", [500, 50, 0]); end()
+    def centre():  # of the round edges, mm
+        out = set()
+        for b in s._part_bodies():
+            for e in b.GetEdges():  # the edge must live as long as its curve
+                c = binding.wrap(binding.wrap(e, s._mod.IEdge).GetCurve(), s._mod.ICurve)
+                if c.IsCircle(): out.add(tuple(round(v * 1000, 3) for v in c.CircleParams[:3]))
+        return out
+    run(s.new_part, quiet=True); run(s.add_base_flange, [[750, 30], [0, 30], [0, 0], [2400, 0], [2700, 400]], 1, 1, closed=False, depth_mm=3000, quiet=True)
+    for view, p in (("Trimetric", [369.123, 0, 700.456]), ("Bottom", [371.5, 0.04, 1500.25]), ("Front", [1800.77, 0, 2222.2])):  # two under the lip; one a little off the sheet
+        s._model.ShowNamedView2(f"*{view}", -1); had = centre(); r = run(s.add_forming_tool, "dimple", p); off = [math.dist((c[0], c[2]), (p[0], p[2])) for c in centre() - had]; check(f"on its place, {view} view", r["ok"] and off and max(off) < 2e-3, off)
+    p = [2550, 200, 900.9]; had = centre(); r = run(s.add_forming_tool, "dimple", p, 30); n = [.8, -.6, 0]; off = [math.dist(c, p) ** 2 - sum((a - b) * k for a, b, k in zip(c, p, n)) ** 2 for c in centre() - had]; check("on a slanted wall", r["ok"] and off and max(off) < 1e-4, off)
+    from sw_aero_mcp import session_more; session_more.PLACED_MM = -1.0; r = fails("off its place", s.add_forming_tool, "dimple", [1500, 0, 1500]); check("and it says so", "forming tool" in r["error"] and "away from" in r["error"], r["error"]); session_more.PLACED_MM = 1e-3; end()
     run(s.new_part, quiet=True); tab(); r = run(s.add_cross_break, [50, 30, 0]); check("cross break", r["ok"]); r = run(s.break_sheet_corners, [[0, 0, -.75], [100, 60, -.75]], 8); check("rounded corners", rx(-2 * 64 * (1 - pi / 4) * 1.5, r), r.get("volume_change_mm3")); r = run(s.break_sheet_corners, [100, 0, -.75], 5, True); check("cut corner", rx(-12.5 * 1.5, r)); end()
     run(s.new_part, quiet=True); tab(); run(s.add_edge_flange, [50, 60, 0], 20, quiet=True); c = 1 - 2 ** -.5; r = run(s.add_sheet_gusset, [50, 58.5 - c, c], 50, 6, 6); check("gusset", r["ok"] and r["volume_change_mm3"] > 0, r.get("volume_change_mm3")); end()
 if section("flat"):
